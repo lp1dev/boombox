@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boombox</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --bg:#f4f2ec; --ink:#17181c; --muted:#6c6657; --line:#e4dfd3;
+  --card:#ffffff; --accent:#ff5a2b; --accent2:#3a6ea5;
+  --dark:#191b20; --dark-soft:#22252c; --dark-line:#33363f; --dark-mut:#9a9488;
+  --red:#c0492f; --blue:#3a6ea5; --black:#2e2620; --green:#4e7a3a; --yellow:#d9a227;
+}
+*{box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;line-height:1.6;}
+.wrap{width:min(92vw,1080px);margin:0 auto;}
+a{color:inherit;}
+.mono{font-family:ui-monospace,"SF Mono","Roboto Mono",Menlo,monospace;}
+
+/* nav */
+header{position:sticky;top:0;z-index:20;background:rgba(244,242,236,.82);
+  backdrop-filter:blur(10px);border-bottom:1px solid var(--line);}
+.nav{display:flex;align-items:center;justify-content:space-between;height:62px;}
+.brand{font-weight:800;letter-spacing:.16em;font-size:16px;display:flex;align-items:center;gap:9px;}
+.brand .dot{width:11px;height:11px;border-radius:50%;background:var(--accent);animation:pulse 2.4s infinite;}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,90,43,.45);}70%{box-shadow:0 0 0 7px rgba(255,90,43,0);}100%{box-shadow:0 0 0 0 rgba(255,90,43,0);}}
+.nav nav{display:flex;gap:24px;font-size:14px;}
+.nav nav a{text-decoration:none;color:var(--muted);}
+.nav nav a:hover{color:var(--ink);}
+@media(max-width:620px){.nav nav{display:none;}}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;
+  text-decoration:none;padding:13px 22px;border-radius:12px;border:1px solid transparent;
+  transition:transform .12s ease, background .15s ease;}
+.btn:active{transform:translateY(1px);}
+.btn.primary{background:var(--accent);color:#fff;}
+.btn.primary:hover{background:#ec4a1c;}
+.btn.blue{background:var(--accent2);color:#fff;}
+.btn.blue:hover{background:#30608f;}
+.btn.ghost{background:transparent;border-color:var(--ink);color:var(--ink);}
+.btn.ghost:hover{background:var(--ink);color:var(--bg);}
+
+/* hero */
+.hero{display:grid;grid-template-columns:1fr 1.05fr;gap:48px;align-items:center;padding:60px 0 50px;}
+.eyebrow{font-size:12.5px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-bottom:18px;}
+.eyebrow b{color:var(--accent);}.eyebrow i{color:var(--accent2);font-style:normal;}
+h1{font-size:clamp(36px,5.6vw,58px);line-height:1.03;font-weight:800;letter-spacing:-.02em;margin:0 0 20px;}
+h1 .g{color:var(--accent);}h1 .i{color:var(--accent2);}
+.lede{font-size:18px;color:#3f3d38;max-width:33ch;margin:0 0 28px;}
+.cta{display:flex;gap:12px;flex-wrap:wrap;}
+.device-wrap{background:radial-gradient(120% 120% at 70% 20%,#2a2d34 0%,#15161a 70%);
+  border-radius:24px;padding:26px;box-shadow:0 30px 60px -28px rgba(20,20,25,.6);}
+.device-wrap svg{width:100%;height:auto;display:block;}
+.led{animation:blink 1.7s infinite;}
+.led2{animation:blink 1.7s infinite .85s;}
+@keyframes blink{0%,100%{fill:#ffb84d;}50%{fill:#5a4620;}}
+@media(prefers-reduced-motion:reduce){.led,.led2,.brand .dot{animation:none;}}
+@media(max-width:860px){.hero{grid-template-columns:1fr;gap:34px;padding:40px 0 30px;}.lede{max-width:none;}}
+
+/* the split (two sides) */
+.split{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:16px 0 4px;}
+.side{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:30px 30px 26px;position:relative;overflow:hidden;}
+.side::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--accent);}
+.side.inst::before{background:var(--accent2);}
+.side .tag{font-size:12px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);}
+.side.inst .tag{color:var(--accent2);}
+.side h3{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:10px 0 10px;}
+.side p{color:var(--muted);margin:0 0 16px;font-size:15.5px;}
+.side .meta{font-size:12.5px;color:#908a7b;letter-spacing:.04em;margin-bottom:18px;}
+.side .go{font-weight:600;font-size:14.5px;text-decoration:none;color:var(--accent);}
+.side.inst .go{color:var(--accent2);}
+.switchline{text-align:center;color:var(--muted);font-size:14.5px;margin:20px auto 0;max-width:60ch;}
+.switchline b{color:var(--ink);}
+@media(max-width:760px){.split{grid-template-columns:1fr;}}
+
+/* generic section */
+section{padding:60px 0;border-top:1px solid var(--line);}
+.sec-head{max-width:42ch;margin:0 0 38px;}
+.sec-head .k{font-size:12.5px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);}
+.sec-head .k.blue{color:var(--accent2);}
+.sec-head h2{font-size:clamp(28px,4vw,40px);font-weight:800;letter-spacing:-.015em;line-height:1.08;margin:12px 0 0;}
+.sec-head p{color:var(--muted);font-size:16.5px;margin:14px 0 0;}
+
+/* game (dark band) */
+.band{background:var(--dark);color:#efece4;border-top:none;}
+.band .sec-head h2{color:#fff;}
+.band .sec-head p{color:var(--dark-mut);}
+.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;}
+.role{background:var(--dark-soft);border:1px solid var(--dark-line);border-radius:16px;padding:24px;}
+.role .ic{width:40px;height:40px;margin-bottom:16px;}
+.role h3{font-size:19px;margin:0 0 8px;font-weight:700;}
+.role p{color:var(--dark-mut);font-size:14.5px;margin:0;}
+.modes{display:flex;gap:10px;flex-wrap:wrap;margin-top:28px;}
+.mode{border:1px solid var(--dark-line);border-radius:999px;padding:9px 15px;font-size:13.5px;color:#d9d4c8;}
+.mode b{color:#fff;font-weight:700;}
+@media(max-width:760px){.roles{grid-template-columns:1fr;}}
+
+/* instrument mapping */
+.map{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:4px;}
+.m{border:1px solid var(--line);border-radius:14px;background:#fff;padding:22px;}
+.m .n{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--accent2);}
+.m h4{margin:8px 0 6px;font-size:18px;font-weight:700;}
+.m p{margin:0;font-size:14.5px;color:var(--muted);}
+@media(max-width:620px){.map{grid-template-columns:1fr;}}
+
+/* apps */
+.apps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;}
+.app{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;
+  display:flex;flex-direction:column;min-height:240px;transition:box-shadow .15s ease, transform .15s ease;}
+.app.live:hover{box-shadow:0 18px 40px -26px rgba(20,20,25,.5);transform:translateY(-2px);}
+.app .toprow{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;}
+.pill{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:5px 10px;border-radius:999px;}
+.pill.on{background:#e8f6ec;color:#277a3e;}
+.pill.soon{background:#f1efe8;color:#8a8476;}
+.forside{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);}
+.forside.inst{color:var(--accent2);}
+.app h3{font-size:20px;margin:0 0 8px;font-weight:700;}
+.app p{color:var(--muted);font-size:14.5px;margin:0 0 20px;flex:1;}
+.app .go{font-weight:600;font-size:14.5px;text-decoration:none;color:var(--accent);}
+.app .go.off{color:#b4ae9f;cursor:default;}
+@media(max-width:760px){.apps{grid-template-columns:1fr;}}
+
+/* specs */
+.specs{display:flex;gap:10px 26px;flex-wrap:wrap;align-items:center;font-size:13.5px;color:var(--muted);}
+.specs .s{display:flex;align-items:center;gap:9px;}
+.specs .s::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);}
+
+/* footer */
+footer{background:var(--dark);color:var(--dark-mut);padding:40px 0;}
+footer .row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;}
+footer .wm{font-weight:800;letter-spacing:.16em;color:#fff;font-size:15px;}
+footer .fine{font-size:13px;max-width:46ch;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <div class="brand"><span class="dot"></span>BOOMBOX</div>
+    <nav>
+      <a href="#game">Game</a>
+      <a href="#instrument">Instrument</a>
+      <a href="#software">Software</a>
+      <a href="manual.html" target="_blank" rel="noopener">Manual</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero" style="border-top:none">
+    <div>
+      <div class="eyebrow">A co-op <b>game</b> and a MIDI <i>instrument</i>, in one box</div>
+      <h1>A bomb to <span class="g">defuse</span>.<br>A synth to <span class="i">play</span>.</h1>
+      <p class="lede">One box lives two lives. Drop in a battery and it is a co-op bomb-defusal game for a room full of friends. Plug in USB and it is a class-compliant MIDI instrument. Same dials, same buttons, two completely different nights.</p>
+      <div class="cta">
+        <a class="btn primary" href="#game">The game &darr;</a>
+        <a class="btn blue" href="#instrument">The instrument &darr;</a>
+      </div>
+    </div>
+    <div class="device-wrap">
+      <svg viewBox="0 0 700 520" role="img" aria-label="The Boombox: top panel with three LEDs top-left, screen top-right, two arcade buttons and six pots; six switches on the front face; five banana jacks on the bottom; one button on each side">
+        <defs>
+          <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#ffffff" stop-opacity="0.10"/>
+            <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <!-- side (flipper) buttons -->
+        <circle cx="50" cy="208" r="19" fill="#3a6ea5" stroke="#1c3550" stroke-width="3"/>
+        <circle cx="650" cy="208" r="19" fill="#d9a227" stroke="#5b4410" stroke-width="3"/>
+        <text x="50" y="246" font-size="11" fill="#6f727b" text-anchor="middle">side</text>
+        <text x="650" y="246" font-size="11" fill="#6f727b" text-anchor="middle">side</text>
+        <!-- top panel -->
+        <rect x="84" y="34" width="532" height="334" rx="26" fill="#202228" stroke="#34373f" stroke-width="2"/>
+        <rect x="84" y="34" width="532" height="150" rx="26" fill="url(#sheen)"/>
+        <!-- 3 LEDs, top left -->
+        <circle cx="120" cy="72" r="8" fill="#ffb84d"/>
+        <circle cx="150" cy="72" r="8" fill="#4a3a1f"/>
+        <circle cx="180" cy="72" r="8" fill="#ff5a2b"/>
+        <text x="150" y="100" font-size="11" fill="#6f727b" text-anchor="middle">3 LEDs</text>
+        <!-- LCD screen, top right -->
+        <rect x="360" y="52" width="232" height="86" rx="8" fill="#0b1711" stroke="#2b2e36"/>
+        <text x="378" y="92" class="mono" font-size="26" fill="#5ef2a0" letter-spacing="3">A4 17</text>
+        <text x="378" y="116" class="mono" font-size="12" fill="#2f7f56" letter-spacing="2">SERIAL</text>
+        <text x="574" y="78" class="mono" font-size="14" fill="#5ef2a0" text-anchor="end">02:59</text>
+        <text x="574" y="116" class="mono" font-size="11" fill="#6f727b" text-anchor="end">LIVES 3</text>
+        <!-- 2 arcade buttons, under the LEDs -->
+        <circle cx="134" cy="170" r="27" fill="#c0492f" stroke="#1a1c21" stroke-width="3"/>
+        <circle cx="134" cy="170" r="19" fill="#d35c42"/>
+        <circle cx="200" cy="170" r="27" fill="#2e2620" stroke="#1a1c21" stroke-width="3"/>
+        <circle cx="200" cy="170" r="19" fill="#3d342c"/>
+        <text x="167" y="212" font-size="11" fill="#6f727b" text-anchor="middle">2 arcade buttons</text>
+        <!-- 6 pots, about two thirds down -->
+        <g>
+          <g transform="translate(130,286)"><circle r="27" fill="#2a2d34" stroke="#3d4049" stroke-width="2"/><line x1="0" y1="0" x2="-12" y2="-18" stroke="#cfc9bd" stroke-width="3" stroke-linecap="round"/></g>
+          <g transform="translate(206,286)"><circle r="27" fill="#2a2d34" stroke="#3d4049" stroke-width="2"/><line x1="0" y1="0" x2="8" y2="-20" stroke="#cfc9bd" stroke-width="3" stroke-linecap="round"/></g>
+          <g transform="translate(282,286)"><circle r="27" fill="#2a2d34" stroke="#3d4049" stroke-width="2"/><line x1="0" y1="0" x2="0" y2="-21" stroke="#cfc9bd" stroke-width="3" stroke-linecap="round"/></g>
+          <g transform="translate(358,286)"><circle r="27" fill="#2a2d34" stroke="#3d4049" stroke-width="2"/><line x1="0" y1="0" x2="16" y2="-14" stroke="#cfc9bd" stroke-width="3" stroke-linecap="round"/></g>
+          <g transform="translate(434,286)"><circle r="27" fill="#2a2d34" stroke="#3d4049" stroke-width="2"/><line x1="0" y1="0" x2="-18" y2="-10" stroke="#cfc9bd" stroke-width="3" stroke-linecap="round"/></g>
+          <g transform="translate(510,286)"><circle r="27" fill="#2a2d34" stroke="#3d4049" stroke-width="2"/><line x1="0" y1="0" x2="10" y2="-19" stroke="#cfc9bd" stroke-width="3" stroke-linecap="round"/></g>
+        </g>
+        <text x="320" y="336" font-size="11" fill="#6f727b" text-anchor="middle">6 pots</text>
+        <!-- front face: switches -->
+        <rect x="84" y="382" width="532" height="54" rx="10" fill="#17191d" stroke="#2b2e36"/>
+        <text x="100" y="414" font-size="11" fill="#6f727b">front face</text>
+        <g fill="#d8c29a" stroke="#34373f">
+          <rect x="250" y="394" width="14" height="30" rx="3"/><rect x="286" y="394" width="14" height="30" rx="3"/>
+          <rect x="322" y="394" width="14" height="30" rx="3"/><rect x="358" y="394" width="14" height="30" rx="3"/>
+          <rect x="394" y="394" width="14" height="30" rx="3"/><rect x="430" y="394" width="14" height="30" rx="3"/>
+        </g>
+        <text x="600" y="414" font-size="11" fill="#6f727b" text-anchor="end">6 switches</text>
+        <!-- bottom: banana jacks -->
+        <g stroke="#1a1c21" stroke-width="3">
+          <circle cx="232" cy="474" r="13" fill="#4e7a3a"/><circle cx="296" cy="474" r="13" fill="#d9a227"/>
+          <circle cx="360" cy="474" r="13" fill="#c0492f"/><circle cx="424" cy="474" r="13" fill="#3a6ea5"/>
+          <circle cx="488" cy="474" r="13" fill="#2e2620"/>
+        </g>
+        <text x="360" y="502" font-size="11" fill="#6f727b" text-anchor="middle">5 banana jacks (bottom)</text>
+      </svg>
+    </div>
+  </section>
+
+  <section style="border-top:none;padding-top:8px">
+    <div class="split">
+      <div class="side">
+        <div class="tag">The game</div>
+        <h3>Defuse it.</h3>
+        <p>Battery in, the box arms itself. A serial, a ticking clock, and a stack of modules only your friends and the manual can talk you through. Get it wrong too often and it goes off.</p>
+        <div class="meta mono">2&ndash;4 players &middot; 3 difficulties</div>
+        <a class="go" href="#game">How the game works &rarr;</a>
+      </div>
+      <div class="side inst">
+        <div class="tag">The instrument</div>
+        <h3>Play it.</h3>
+        <p>USB in, the same box becomes a class-compliant MIDI instrument. No drivers, no app. The dials turn into effects, the buttons into voices, and it drives a studio that runs in your browser.</p>
+        <div class="meta mono">USB-MIDI &middot; desktop + Android</div>
+        <a class="go" href="#instrument">How the instrument works &rarr;</a>
+      </div>
+    </div>
+    <p class="switchline">It knows which life it is living: find a USB host and it <b>plays</b>; left on its own battery, it <b>ticks</b>.</p>
+  </section>
+
+  <section id="game" class="band" style="margin:0 calc(50% - 50vw);padding-left:max(4vw,calc(50vw - 540px));padding-right:max(4vw,calc(50vw - 540px));">
+    <div class="sec-head">
+      <div class="k">The game</div>
+      <h2>One bomb. Three jobs. A lot of talking.</h2>
+      <p>The box is built so no one person can beat it under the clock, that is the whole point. Split the work and get it across to each other before the timer runs out.</p>
+    </div>
+    <div class="roles">
+      <div class="role">
+        <svg class="ic" viewBox="0 0 40 40" fill="none" stroke="#ff5a2b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="20" cy="14" r="7"/><path d="M8 34c0-6.6 5.4-11 12-11s12 4.4 12 11"/><path d="M14 13h12" stroke-dasharray="2 3"/></svg>
+        <h3>The Defuser</h3>
+        <p>Hands on the box, often blindfolded. Turns the dials, flips the switches, pulls the cables. Can touch everything and understand nothing.</p>
+      </div>
+      <div class="role">
+        <svg class="ic" viewBox="0 0 40 40" fill="none" stroke="#ff5a2b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7h18a4 4 0 0 1 4 4v22l-6-5H9a3 3 0 0 1-3-3V10a3 3 0 0 1 3-3z"/><path d="M12 15h14M12 21h10"/></svg>
+        <h3>The Reader</h3>
+        <p>Holds the manual, on this site or served straight from the box. Sees every rule and none of the bomb. Knows exactly what to do and can&rsquo;t reach it.</p>
+      </div>
+      <div class="role">
+        <svg class="ic" viewBox="0 0 40 40" fill="none" stroke="#ff5a2b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10h26v16H19l-7 6v-6H7z"/><path d="M14 18h.01M20 18h.01M26 18h.01"/></svg>
+        <h3>The Liaison</h3>
+        <p>Does nothing but talk, carrying the Defuser&rsquo;s description to the Reader and the instructions back, without ever muddling a red for a blue or a two for a five.</p>
+      </div>
+    </div>
+    <div class="modes">
+      <span class="mode"><b>Solo</b> &nbsp;you against the clock</span>
+      <span class="mode"><b>Pair</b> &nbsp;one reads, one defuses</span>
+      <span class="mode"><b>Team</b> &nbsp;add a blindfold and a Liaison</span>
+      <span class="mode"><b>3 difficulties</b> &nbsp;from forgiving to merciless</span>
+    </div>
+  </section>
+
+  <section id="instrument">
+    <div class="sec-head">
+      <div class="k blue">The instrument</div>
+      <h2>Plug it in and it sings.</h2>
+      <p>A USB cable to a computer or an Android phone and the Boombox turns up as a class-compliant MIDI instrument, no drivers and no app. Every control you were sweating over in the game becomes a control over sound.</p>
+    </div>
+    <div class="map">
+      <div class="m"><div class="n">Six dials</div><h4>Effects &amp; level</h4><p>Reverb, a filter sweep from low-pass to high, distortion, tape delay and a trance gate, with the sixth dial riding track level.</p></div>
+      <div class="m"><div class="n">Six switches</div><h4>Track select</h4><p>Choose which of the tracks the dials are shaping right now, so one set of knobs tunes the whole mix.</p></div>
+      <div class="m"><div class="n">Button cross</div><h4>Play the voice</h4><p>The five buttons play the focused track&rsquo;s instrument, a synth or a drum kit, straight from the panel.</p></div>
+      <div class="m"><div class="n">Five cut-wires</div><h4>Mute &amp; unmute</h4><p>The same banana cables you pull in the game mute and unmute the five tracks on the fly.</p></div>
+    </div>
+    <p class="switchline" style="margin-top:30px">It drives <b>Deckard-lite</b>, a browser studio, and an early <b>analog synth</b> you can play right now. Both are below.</p>
+  </section>
+
+  <section id="software">
+    <div class="sec-head">
+      <div class="k">Software</div>
+      <h2>Its companion apps.</h2>
+      <p>Everything the Boombox talks to runs in a browser, nothing to download. One is ready now; two are on the way.</p>
+    </div>
+    <div class="apps">
+      <div class="app live">
+        <div class="toprow"><span class="pill on">Available</span><span class="forside">For the game</span></div>
+        <h3>The Manual</h3>
+        <p>The operator&rsquo;s companion: every module and every rule, in English and French. Served from the box over its own Wi-Fi, or read it right here.</p>
+        <a class="go" href="manual.html" target="_blank" rel="noopener">Open the manual &rarr;</a>
+      </div>
+      <div class="app live">
+        <div class="toprow"><span class="pill on">Playable</span><span class="forside inst">For the instrument</span></div>
+        <h3>Deckard-lite</h3>
+        <p>A browser studio the Boombox drives over USB-MIDI. Five tracks, each lane showing its own pattern, six knobs of effects. Play it with a mouse too.</p>
+        <a class="go" href="deckard.html">Open Deckard-lite &rarr;</a>
+      </div>
+      <div class="app live">
+        <div class="toprow"><span class="pill on">Early demo</span><span class="forside inst">For the instrument</span></div>
+        <h3>Analog Synth</h3>
+        <p>A two-oscillator subtractive synth voiced in the browser, with a filter, envelopes and a live scope. Play it from the keys or the box.</p>
+        <a class="go" href="synth.html">Play the synth &rarr;</a>
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;
+        margin-top:18px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px;">
+      <div>
+        <div style="font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)">Keep it current</div>
+        <div style="font-size:18px;font-weight:700;margin-top:6px">Update the firmware from your browser</div>
+        <div style="font-size:14px;color:var(--muted);margin-top:4px">Plug the Boombox in over USB and flash the latest version. No tools to install.</div>
+      </div>
+      <a class="btn primary" href="firmware.html">Open the updater &rarr;</a>
+    </div>
+  </section>
+
+  <section id="specs" style="padding-bottom:70px">
+    <div class="sec-head" style="margin-bottom:26px">
+      <div class="k">Inside</div>
+      <h2>What&rsquo;s in the box.</h2>
+    </div>
+    <div class="specs">
+      <span class="s mono">ESP32-S3</span>
+      <span class="s mono">USB-MIDI class compliant</span>
+      <span class="s mono">Self-hosted Wi-Fi manual</span>
+      <span class="s mono">6 dials</span>
+      <span class="s mono">6 switches</span>
+      <span class="s mono">7 buttons</span>
+      <span class="s mono">5 cut-wires</span>
+      <span class="s mono">English + Francais</span>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap row">
+    <div>
+      <div class="wm">BOOMBOX</div>
+      <div class="fine" style="margin-top:8px">boombox.lp1.eu</div>
+    </div>
+    <div class="fine">A game and an instrument. A hobby project. Please do not take it through airport security.</div>
+  </div>
+</footer>
+
+</body>
+</html>
