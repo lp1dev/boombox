@@ -13,9 +13,36 @@ NOTE_SW_BASE  = 72       # switches  -> notes 72, 74, ...  held while switch is 
 # Buttons send a note by COLOUR, not by position, so the mapping is the same on
 # both boxes: blue 60, red 62, yellow 64, black 66.
 COLOUR_NOTE = {"BLUE": 0, "RED": 1, "YELLOW": 2, "BLACK": 3}
+
+# What each pot does on the web synth (CC 20..25). Shown on the LCD so you see
+# the effect, not a pot number. Extra pots fall back to "Pot N".
+POT_FX = ("Cutoff", "Tempo", "Reverb", "Delay", "Drive", "Volume")
+
 POT_STEP  = 4
-ECHO_MS   = 3000
 MIDI_CHANNEL = 0
+
+
+def _bits(states):
+    return "".join("1" if s else "0" for s in states)
+
+
+def _pot_label(i):
+    return POT_FX[i] if i < len(POT_FX) else "Pot %d" % (i + 1)
+
+
+def _announce(io, midi, word):
+    """Send every control's CURRENT physical state once, so the synth matches
+    the box the instant MIDI mode starts -- a switch left down (or up) at boot
+    is reflected immediately instead of only after you toggle it."""
+    for i, up in enumerate(io.switches(word)):
+        if up:
+            midi.note_on(MIDI_CHANNEL, NOTE_SW_BASE + 2 * i, 100)
+        else:
+            midi.note_off(MIDI_CHANNEL, NOTE_SW_BASE + 2 * i, 0)
+    for i, plugged in enumerate(io.cable_states(word)):
+        midi.control_change(MIDI_CHANNEL, CC_CABLE_BASE + i, 127 if plugged else 0)
+    for i, v in enumerate(io.pots()):
+        midi.control_change(MIDI_CHANNEL, CC_POT_BASE + i, v)
 
 
 def run(io, midi):
@@ -29,48 +56,32 @@ def run(io, midi):
     if n_leds:
         io.set_leds((1 << n_leds) - 1)        # LEDs simply stay on in MIDI mode
 
-    last_pot   = [-1] * npot
-    last_btn   = [False] * nbtn
-    last_sw    = [False] * nsw
-    last_cable = [None] * ncab
-    shown_pot  = io.pots()
-    revert_at  = 0
+    # push the real starting state to the host, then seed from it so the loop
+    # only reports changes from here on
+    word = io._read_word()
+    _announce(io, midi, word)
+    last_pot   = io.pots()
+    last_btn   = list(io.buttons(word))
+    last_sw    = list(io.switches(word))
+    last_cable = list(io.cable_states(word))
+    shown_pot  = list(last_pot)
+
+    status = "ready"
+    shown_frame = None
+    io.show("MIDI SW " + _bits(last_sw), status)
 
     while True:
         word = io._read_word()            # one read covers switches / buttons / cables
 
-        # pots -> CC on change (track the one that moved, for the LCD)
+        # pots -> CC on change (name the one that moved, for the LCD)
         pot_vals = io.pots()
-        pot_moved = -1
         for i, value in enumerate(pot_vals):
             if value != last_pot[i]:
                 midi.control_change(MIDI_CHANNEL, CC_POT_BASE + i, value)
                 last_pot[i] = value
             if abs(value - shown_pot[i]) >= POT_STEP:
-                pot_moved = i
-
-        # buttons -> note on / note off (whole-tone scale from NOTE_BTN_BASE)
-        btns = io.buttons(word)
-        changed = False
-        for i, pressed in enumerate(btns):
-            if pressed and not last_btn[i]:
-                midi.note_on(MIDI_CHANNEL, btn_note[i], 100)
-            elif not pressed and last_btn[i]:
-                midi.note_off(MIDI_CHANNEL, btn_note[i], 0)
-            if pressed != last_btn[i]:
-                changed = True
-            last_btn[i] = pressed
-
-        # switches -> sustained notes (held on while the switch is up)
-        sws = io.switches(word)
-        for i, up in enumerate(sws):
-            if up and not last_sw[i]:
-                midi.note_on(MIDI_CHANNEL, NOTE_SW_BASE + 2 * i, 100)
-            elif not up and last_sw[i]:
-                midi.note_off(MIDI_CHANNEL, NOTE_SW_BASE + 2 * i, 0)
-        if sws != last_sw:
-            changed = True
-            last_sw = sws
+                status = "%s %d" % (_pot_label(i), value)
+                shown_pot[i] = value
 
         # cables -> CC (plugged = 127); empty on a box with no cables
         cables = io.cable_states(word)
@@ -78,19 +89,35 @@ def run(io, midi):
             if plugged != last_cable[i]:
                 midi.control_change(MIDI_CHANNEL, CC_CABLE_BASE + i, 127 if plugged else 0)
                 last_cable[i] = plugged
+                status = "Cable%d %s" % (i + 1, "IN" if plugged else "OUT")
 
-        # LCD: a turning pot wins, else switches + held buttons, then idle
-        if pot_moved >= 0:
-            io.show("Pot %d" % (pot_moved + 1), "value %d" % pot_vals[pot_moved])
-            shown_pot = pot_vals
-            revert_at = time.ticks_add(time.ticks_ms(), ECHO_MS)
-        elif changed:
-            held = [names[i] for i, p in enumerate(btns) if p and i < len(names)]
-            bits = "".join("1" if s else "0" for s in sws)
-            io.show("MIDI SW " + bits, " ".join(held) if held else "(ready)")
-            revert_at = time.ticks_add(time.ticks_ms(), ECHO_MS)
-        elif revert_at and time.ticks_diff(revert_at, time.ticks_ms()) <= 0:
-            io.show("Boombox", "MIDI mode")
-            revert_at = 0
+        # switches -> sustained notes (held on while the switch is up)
+        sws = io.switches(word)
+        for i, up in enumerate(sws):
+            if up != last_sw[i]:
+                if up:
+                    midi.note_on(MIDI_CHANNEL, NOTE_SW_BASE + 2 * i, 100)
+                else:
+                    midi.note_off(MIDI_CHANNEL, NOTE_SW_BASE + 2 * i, 0)
+                last_sw[i] = up
+                status = "SW%d %s" % (i + 1, "UP" if up else "DOWN")
+
+        # buttons -> note on / note off (colour-stable notes)
+        btns = io.buttons(word)
+        for i, pressed in enumerate(btns):
+            if pressed != last_btn[i]:
+                if pressed:
+                    midi.note_on(MIDI_CHANNEL, btn_note[i], 100)
+                    if i < len(names):
+                        status = names[i]
+                else:
+                    midi.note_off(MIDI_CHANNEL, btn_note[i], 0)
+                last_btn[i] = pressed
+
+        # LCD: switch bitfield on top (live), last thing you touched below
+        frame = ("MIDI SW " + _bits(sws), status)
+        if frame != shown_frame:
+            io.show(frame[0], frame[1])
+            shown_frame = frame
 
         time.sleep_ms(5)

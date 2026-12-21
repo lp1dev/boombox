@@ -164,7 +164,7 @@ async def game_loop(io):
     # which generates the serial, drives the lights, runs the modules and the
     # clock, and reacts to the controls. Returns when the round ends.
     diff = await choose_difficulty(io)
-    name = diff[0]
+    name = diff["name"]
     print("Armed:", name)
     io.show("Armed - " + name, "good luck")
     await asyncio.sleep_ms(800)
