@@ -1,0 +1,17 @@
+{
+  "version": "0.3.0",
+  "build": 1,
+  "date": "2026-12-21",
+  "notes": "Parallel game modules, anchor switches, MIDI pitch buttons, tempo LEDs, v2 config.",
+  "files": [
+    "main.py",
+    "hardware.py",
+    "game_mode.py",
+    "game_logic.py",
+    "midi_mode.py",
+    "test_mode.py",
+    "i2c_lcd.py",
+    "LCD_API.py",
+    "manual.html"
+  ]
+}

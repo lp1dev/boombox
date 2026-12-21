@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A Gentle Guide to Dangerous Things</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--paper:#f6eedd;--ink:#4a3b30;--ink-soft:#8a6f52;--edge:#e0d2b4;--rust:#c0492f;--gold:#b4832a;--panel:#efe3c9;}
+*{box-sizing:border-box;}
+body{margin:0;min-height:100vh;background:#d9cbb0;color:var(--ink);font-family:Georgia,'Times New Roman',serif;display:flex;align-items:center;justify-content:center;padding:20px;}
+.book{width:min(94vw,560px);background:var(--paper);border:1px solid var(--edge);border-radius:10px;box-shadow:0 10px 40px rgba(60,44,30,.28);overflow:hidden;display:flex;flex-direction:column;}
+.page{height:540px;overflow-y:auto;padding:28px 32px;}
+h2.t{font-family:'Baloo 2','Comic Sans MS','Chalkboard SE',cursive;font-size:26px;font-weight:700;line-height:1.12;color:#3a2d24;margin:0 0 16px;}
+p{font-size:15px;line-height:1.75;margin:0 0 12px;}
+.dc{float:left;font-family:'Comic Sans MS','Chalkboard SE',cursive;font-size:44px;font-weight:700;line-height:.8;color:var(--rust);padding:4px 9px 0 0;}
+.sub{font-style:italic;color:var(--ink-soft);}
+.fig{background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:12px;margin:0 0 6px;}
+.cap{font-style:italic;font-size:12px;color:var(--ink-soft);text-align:center;margin:0 0 14px;}
+.rule{font-size:15px;line-height:1.85;margin:0 0 12px;padding-left:16px;border-left:3px solid var(--edge);}
+.mono{font-family:ui-monospace,'Courier New',monospace;color:#7a5a2a;}
+.verse{font-style:italic;font-size:15px;line-height:1.9;color:#5a4a3c;}
+.cover{text-align:center;}
+.cover h1{font-family:'Baloo 2','Comic Sans MS','Chalkboard SE',cursive;font-size:29px;font-weight:700;line-height:1.1;color:#3a2d24;margin:6px 0 6px;}
+.note{background:var(--panel);border:1px dashed var(--edge);border-radius:8px;padding:12px 14px;font-style:italic;font-size:13px;line-height:1.6;color:#7a6250;margin:4px 0 12px;}
+.eyebrow{font-family:'Baloo 2','Comic Sans MS','Chalkboard SE',cursive;font-size:12px;letter-spacing:.14em;color:var(--gold);}
+.pager{display:flex;justify-content:space-between;align-items:center;padding:12px 24px;border-top:1px solid var(--edge);font-style:italic;font-size:13px;}
+.pager button{font:inherit;font-style:italic;color:var(--ink-soft);background:none;border:none;cursor:pointer;padding:4px 6px;}
+.pager button:disabled{color:#cbbc9c;cursor:default;}
+.langbar{display:flex;align-items:center;justify-content:flex-end;gap:2px;padding:8px 24px 0;}
+.boxver{font-size:12px;color:var(--ink-soft);margin-right:6px;}
+table.tbl{border-collapse:collapse;width:100%;margin:0 0 14px;font-size:14px;}
+table.tbl th,table.tbl td{border:1px solid var(--edge);padding:6px 10px;text-align:left;}
+table.tbl th{background:var(--panel);color:#5a4a3c;font-weight:700;}
+.fl{font-family:Georgia,serif;font-size:11px;fill:#5a4a3c;}
+.chooser{text-align:center;padding-top:18px;}
+.choosebtns{display:flex;gap:14px;justify-content:center;margin:22px 0;flex-wrap:wrap;}
+.choosebtns button{font:inherit;cursor:pointer;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:16px 22px;color:#3a2d24;font-size:18px;font-weight:700;display:flex;flex-direction:column;gap:4px;min-width:150px;}
+.choosebtns button small{font-size:11px;font-weight:400;color:var(--ink-soft);}
+.langbar button{font:inherit;font-size:12px;background:none;border:1px solid var(--edge);border-radius:6px;color:var(--ink-soft);cursor:pointer;padding:3px 10px;margin-left:6px;}
+.langbar button.on{background:var(--gold);color:#3a2d24;border-color:var(--gold);}
+@media (max-width:520px){.page{height:72vh;padding:24px 22px;}h2.t{font-size:23px;}}
+</style>
+</head>
+<body>
+<div class="book">
+  <div class="langbar">
+    <span id="boxver" class="boxver">Box v1</span>
+    <button id="box-v1" onclick="applyVersion('v1')">v1</button>
+    <button id="box-v2" onclick="applyVersion('v2')">v2</button>
+    <span style="flex:1"></span>
+    <button id="lang-en" onclick="setLanguage('en')">English</button>
+    <button id="lang-fr" onclick="setLanguage('fr')">Francais</button>
+  </div>
+  <div class="page" id="page"></div>
+  <div class="pager">
+    <button id="prev">&#8249;</button>
+    <span class="count" id="count"></span>
+    <button id="next">&#8250;</button>
+  </div>
+</div>
+<script>
+const leversSvg = `<div class="fig"><svg viewBox="0 0 260 72" style="width:100%;height:auto" role="img" aria-label="Six switches"><g stroke="#6b5844" stroke-width="2.5" fill="none" stroke-linecap="round"><rect x="10" y="46" width="30" height="14" rx="3" fill="#d8c29a"/><line x1="25" y1="46" x2="18" y2="24"/><circle cx="18" cy="20" r="5" fill="#c0492f" stroke="none"/><rect x="52" y="46" width="30" height="14" rx="3" fill="#d8c29a"/><line x1="67" y1="46" x2="74" y2="66"/><circle cx="74" cy="66" r="4.5" fill="#6b5844" stroke="none"/><rect x="94" y="46" width="30" height="14" rx="3" fill="#d8c29a"/><line x1="109" y1="46" x2="116" y2="66"/><circle cx="116" cy="66" r="4.5" fill="#6b5844" stroke="none"/><rect x="136" y="46" width="30" height="14" rx="3" fill="#d8c29a"/><line x1="151" y1="46" x2="144" y2="24"/><circle cx="144" cy="20" r="5" fill="#c0492f" stroke="none"/><rect x="178" y="46" width="30" height="14" rx="3" fill="#d8c29a"/><line x1="193" y1="46" x2="186" y2="24"/><circle cx="186" cy="20" r="5" fill="#c0492f" stroke="none"/><rect x="220" y="46" width="30" height="14" rx="3" fill="#d8c29a"/><line x1="235" y1="46" x2="242" y2="66"/><circle cx="242" cy="66" r="4.5" fill="#6b5844" stroke="none"/></g></svg></div>`;
+const wiresSvg = `<div class="fig"><svg viewBox="0 0 260 90" style="width:100%;height:auto" role="img" aria-label="Five cables"><rect x="20" y="10" width="220" height="9" rx="3" fill="#6b5844"/><rect x="20" y="71" width="220" height="9" rx="3" fill="#6b5844"/><line x1="54" y1="19" x2="54" y2="71" stroke="#4e7a3a" stroke-width="5"/><line x1="96" y1="19" x2="96" y2="71" stroke="#d9a227" stroke-width="5"/><line x1="138" y1="19" x2="138" y2="71" stroke="#c0492f" stroke-width="5"/><line x1="180" y1="19" x2="180" y2="71" stroke="#3a6ea5" stroke-width="5"/><line x1="222" y1="19" x2="222" y2="71" stroke="#2e2620" stroke-width="5"/></svg></div>`;
+const keypadSvg = `<div class="fig"><svg viewBox="0 0 260 80" style="width:100%;height:auto" role="img" aria-label="Four coloured buttons in a row"><circle cx="55" cy="40" r="16" fill="#3a6ea5"/><circle cx="117" cy="40" r="16" fill="#c0492f"/><circle cx="179" cy="40" r="16" fill="#d9a227"/><circle cx="241" cy="40" r="16" fill="#2e2620"/></svg></div>`;
+const dialsSvg = `<div class="fig"><svg viewBox="0 0 260 74" style="width:100%;height:auto" role="img" aria-label="Six dials"><g fill="none" stroke="#6b5844" stroke-width="2.2"><circle cx="25" cy="38" r="17"/><line x1="25" y1="38" x2="16" y2="28" stroke-linecap="round"/><circle cx="67" cy="38" r="17"/><line x1="67" y1="38" x2="78" y2="30" stroke-linecap="round"/><circle cx="109" cy="38" r="17"/><line x1="109" y1="38" x2="109" y2="23" stroke-linecap="round"/><circle cx="151" cy="38" r="17"/><line x1="151" y1="38" x2="162" y2="32" stroke-linecap="round"/><circle cx="193" cy="38" r="17"/><line x1="193" y1="38" x2="184" y2="30" stroke-linecap="round"/><circle cx="235" cy="38" r="17"/><line x1="235" y1="38" x2="244" y2="30" stroke-linecap="round"/></g></svg></div>`;
+const bombSvg = `<svg viewBox="0 0 200 180" style="width:140px;height:auto;margin:0 auto 18px;display:block" role="img" aria-label="A friendly bomb"><rect x="104" y="40" width="18" height="16" rx="3" fill="#6b5844"/><path d="M118 44 C150 30 150 10 132 8" fill="none" stroke="#6b5844" stroke-width="4" stroke-linecap="round"/><circle cx="131" cy="8" r="7" fill="#f3b63f"/><circle cx="131" cy="8" r="3" fill="#c0492f"/><circle cx="96" cy="112" r="56" fill="#2e2620"/><circle cx="84" cy="108" r="9" fill="#f6eedd"/><circle cx="110" cy="108" r="9" fill="#f6eedd"/><circle cx="86" cy="110" r="4" fill="#2e2620"/><circle cx="112" cy="110" r="4" fill="#2e2620"/><path d="M86 130 Q98 138 110 130" fill="none" stroke="#f6eedd" stroke-width="3" stroke-linecap="round"/></svg>`;
+const bitSvg = `<div class="fig"><svg viewBox="0 0 260 64" style="width:100%;height:auto" role="img" aria-label="Lever weights"><g font-family="monospace" font-size="15" fill="#5a4a3c" text-anchor="middle"><text x="26" y="20">16</text><text x="86" y="20">8</text><text x="146" y="20">4</text><text x="186" y="20">2</text><text x="226" y="20">1</text></g><g stroke="#6b5844" stroke-width="2.5" fill="none" stroke-linecap="round"><line x1="26" y1="54" x2="26" y2="34"/><circle cx="26" cy="30" r="5" fill="#c0492f" stroke="none"/><line x1="86" y1="54" x2="86" y2="60"/><line x1="146" y1="54" x2="146" y2="60"/><line x1="186" y1="54" x2="186" y2="34"/><circle cx="186" cy="30" r="5" fill="#c0492f" stroke="none"/><line x1="226" y1="54" x2="226" y2="34"/><circle cx="226" cy="30" r="5" fill="#c0492f" stroke="none"/></g></svg></div>`;
+
+function faceMap(L){ return `<div class="fig"><svg viewBox="0 0 300 360" style="width:100%;height:auto" role="img" aria-label="${L.aria}">
+<g fill="none" stroke="#6b5844" stroke-width="1.3"><circle cx="100" cy="20" r="7"/><circle cx="128" cy="20" r="7"/><circle cx="156" cy="20" r="7"/><circle cx="184" cy="20" r="7"/><circle cx="212" cy="20" r="7"/></g>
+<text x="156" y="44" class="fl" text-anchor="middle">${L.cables}</text>
+<circle cx="14" cy="178" r="10" fill="none" stroke="#6b5844" stroke-width="1.3"/>
+<circle cx="286" cy="178" r="10" fill="none" stroke="#6b5844" stroke-width="1.3"/>
+<text x="14" y="202" class="fl" text-anchor="middle">${L.side}</text>
+<text x="286" y="202" class="fl" text-anchor="middle">${L.side}</text>
+<rect x="30" y="56" width="240" height="240" rx="10" fill="none" stroke="#6b5844" stroke-width="1.5"/>
+<g fill="none" stroke="#6b5844" stroke-width="1.3"><circle cx="62" cy="84" r="6"/><circle cx="82" cy="84" r="6"/><circle cx="102" cy="84" r="6"/></g>
+<text x="82" y="108" class="fl" text-anchor="middle">${L.indicator}</text>
+<rect x="168" y="72" width="82" height="34" rx="3" fill="none" stroke="#6b5844" stroke-width="1.3"/>
+<text x="209" y="124" class="fl" text-anchor="middle">${L.screen}</text>
+<g fill="none" stroke="#6b5844" stroke-width="1.3"><circle cx="66" cy="150" r="13"/><circle cx="100" cy="150" r="13"/></g>
+<text x="83" y="180" class="fl" text-anchor="middle">${L.buttons}</text>
+<g fill="none" stroke="#6b5844" stroke-width="1.3"><circle cx="55" cy="214" r="13"/><circle cx="93" cy="214" r="13"/><circle cx="131" cy="214" r="13"/><circle cx="169" cy="214" r="13"/><circle cx="207" cy="214" r="13"/><circle cx="245" cy="214" r="13"/></g>
+<text x="150" y="244" class="fl" text-anchor="middle">${L.dials}</text>
+<rect x="30" y="262" width="240" height="30" rx="6" fill="none" stroke="#6b5844" stroke-width="1.2"/>
+<g fill="#d8c29a" stroke="#6b5844" stroke-width="1"><rect x="96" y="269" width="8" height="16"/><rect x="120" y="269" width="8" height="16"/><rect x="144" y="269" width="8" height="16"/><rect x="168" y="269" width="8" height="16"/><rect x="192" y="269" width="8" height="16"/><rect x="216" y="269" width="8" height="16"/></g>
+<text x="58" y="282" class="fl" text-anchor="middle">${L.switches}</text>
+</svg></div>`; }
+
+const safe1 = `<div class="fig"><svg viewBox="0 0 260 150" style="width:100%;height:auto" role="img" aria-label="An operator about to lick a bomb"><ellipse cx="70" cy="98" rx="30" ry="36" fill="#b4832a"/><circle cx="62" cy="86" r="6" fill="#fff"/><circle cx="80" cy="86" r="6" fill="#fff"/><circle cx="63" cy="87" r="2.5" fill="#2e2620"/><circle cx="81" cy="87" r="2.5" fill="#2e2620"/><path d="M92 100 q18 2 26 6" fill="none" stroke="#c0492f" stroke-width="7" stroke-linecap="round"/><line x1="56" y1="130" x2="52" y2="146" stroke="#b4832a" stroke-width="6" stroke-linecap="round"/><line x1="84" y1="130" x2="88" y2="146" stroke="#b4832a" stroke-width="6" stroke-linecap="round"/><circle cx="188" cy="96" r="44" fill="#2e2620"/><path d="M214 60 C240 44 240 22 220 20" fill="none" stroke="#6b5844" stroke-width="5" stroke-linecap="round"/><circle cx="219" cy="20" r="7" fill="#f3b63f"/><circle cx="219" cy="20" r="3" fill="#c0492f"/></svg></div>`;
+const safe2 = `<div class="fig"><svg viewBox="0 0 260 150" style="width:100%;height:auto" role="img" aria-label="One operator shouting at a nervous friend"><ellipse cx="62" cy="92" rx="30" ry="36" fill="#3a6ea5"/><circle cx="54" cy="80" r="6" fill="#fff"/><circle cx="72" cy="80" r="6" fill="#fff"/><circle cx="55" cy="81" r="2.5" fill="#2e2620"/><circle cx="73" cy="81" r="2.5" fill="#2e2620"/><ellipse cx="64" cy="99" rx="9" ry="7" fill="#2e2620"/><g stroke="#c0492f" stroke-width="3" stroke-linecap="round"><line x1="98" y1="80" x2="114" y2="76"/><line x1="98" y1="92" x2="116" y2="92"/><line x1="98" y1="104" x2="114" y2="108"/></g><ellipse cx="196" cy="96" rx="28" ry="34" fill="#4e7a3a"/><circle cx="188" cy="86" r="6" fill="#fff"/><circle cx="206" cy="86" r="6" fill="#fff"/><circle cx="188" cy="88" r="2.5" fill="#2e2620"/><circle cx="206" cy="88" r="2.5" fill="#2e2620"/><path d="M186 106 q10 -6 20 0" fill="none" stroke="#2e2620" stroke-width="2.5" stroke-linecap="round"/><line x1="224" y1="100" x2="236" y2="128" stroke="#c0492f" stroke-width="4" stroke-linecap="round"/></svg></div>`;
+const safe3 = `<div class="fig"><svg viewBox="0 0 260 150" style="width:100%;height:auto" role="img" aria-label="An operator biting a cable"><path d="M36 100 q60 -14 82 -4" fill="none" stroke="#3a6ea5" stroke-width="6" stroke-linecap="round"/><path d="M142 96 q44 10 82 -4" fill="none" stroke="#3a6ea5" stroke-width="6" stroke-linecap="round"/><ellipse cx="130" cy="92" rx="32" ry="38" fill="#c0492f"/><circle cx="120" cy="78" r="6" fill="#fff"/><circle cx="140" cy="78" r="6" fill="#fff"/><circle cx="121" cy="79" r="2.5" fill="#2e2620"/><circle cx="141" cy="79" r="2.5" fill="#2e2620"/><rect x="117" y="93" width="26" height="12" rx="3" fill="#fff" stroke="#2e2620" stroke-width="1"/><line x1="124" y1="93" x2="124" y2="105" stroke="#2e2620" stroke-width="1"/><line x1="130" y1="93" x2="130" y2="105" stroke="#2e2620" stroke-width="1"/><line x1="136" y1="93" x2="136" y2="105" stroke="#2e2620" stroke-width="1"/><line x1="112" y1="128" x2="108" y2="144" stroke="#c0492f" stroke-width="6" stroke-linecap="round"/><line x1="148" y1="128" x2="152" y2="144" stroke="#c0492f" stroke-width="6" stroke-linecap="round"/></svg></div>`;
+const safe4 = `<div class="fig"><svg viewBox="0 0 260 150" style="width:100%;height:auto" role="img" aria-label="An operator defusing a bomb in a bathtub"><path d="M28 72 h204 v36 a30 30 0 0 1 -30 30 h-144 a30 30 0 0 1 -30 -30 z" fill="#cfe0ec" stroke="#6b5844" stroke-width="2"/><rect x="28" y="72" width="204" height="10" fill="#eaf1f6"/><line x1="18" y1="92" x2="28" y2="92" stroke="#6b5844" stroke-width="5" stroke-linecap="round"/><ellipse cx="94" cy="76" rx="26" ry="30" fill="#b4832a"/><circle cx="86" cy="66" r="5.5" fill="#fff"/><circle cx="102" cy="66" r="5.5" fill="#fff"/><circle cx="87" cy="67" r="2.3" fill="#2e2620"/><circle cx="103" cy="67" r="2.3" fill="#2e2620"/><circle cx="168" cy="82" r="26" fill="#2e2620"/><path d="M186 62 C204 52 204 38 190 36" fill="none" stroke="#6b5844" stroke-width="4" stroke-linecap="round"/><circle cx="189" cy="36" r="6" fill="#f3b63f"/><g fill="none" stroke="#6b5844" stroke-width="2"><circle cx="58" cy="118" r="5"/><circle cx="120" cy="124" r="4"/><circle cx="208" cy="116" r="5"/></g></svg></div>`;
+const safe5 = `<div class="fig"><svg viewBox="0 0 260 150" style="width:100%;height:auto" role="img" aria-label="An operator juggling bomb modules"><g stroke="#8a6f52" stroke-width="1.5" stroke-dasharray="3 4" fill="none"><path d="M84 66 q22 28 46 32"/><path d="M178 66 q-20 28 -46 32"/></g><ellipse cx="130" cy="106" rx="30" ry="34" fill="#4e7a3a"/><line x1="106" y1="94" x2="88" y2="72" stroke="#4e7a3a" stroke-width="6" stroke-linecap="round"/><line x1="154" y1="94" x2="172" y2="72" stroke="#4e7a3a" stroke-width="6" stroke-linecap="round"/><circle cx="121" cy="94" r="6" fill="#fff"/><circle cx="139" cy="94" r="6" fill="#fff"/><circle cx="122" cy="95" r="2.5" fill="#2e2620"/><circle cx="140" cy="95" r="2.5" fill="#2e2620"/><path d="M120 112 q10 7 20 0" fill="none" stroke="#2e2620" stroke-width="2.5" stroke-linecap="round"/><circle cx="82" cy="52" r="13" fill="#c0492f"/><rect x="118" y="24" width="24" height="20" rx="3" fill="#3a6ea5"/><circle cx="180" cy="52" r="13" fill="#b4832a"/></svg></div>`;
+const safe6 = `<div class="fig"><svg viewBox="0 0 260 150" style="width:100%;height:auto" role="img" aria-label="An operator asleep on the bomb"><circle cx="142" cy="104" r="40" fill="#2e2620"/><path d="M170 74 C190 60 190 42 174 40" fill="none" stroke="#6b5844" stroke-width="4" stroke-linecap="round"/><circle cx="173" cy="40" r="6" fill="#f3b63f"/><g transform="rotate(-18 92 92)"><ellipse cx="92" cy="92" rx="30" ry="26" fill="#3a6ea5"/><path d="M80 88 q6 -5 12 0" fill="none" stroke="#2e2620" stroke-width="2.5" stroke-linecap="round"/><path d="M98 86 q6 -5 12 0" fill="none" stroke="#2e2620" stroke-width="2.5" stroke-linecap="round"/></g><g font-family="Georgia,serif" fill="#8a6f52"><text x="120" y="48" font-size="15">z</text><text x="134" y="36" font-size="19">Z</text><text x="152" y="24" font-size="24">Z</text></g></svg></div>`;
+const PAGES = {
+en: [
+`<div class="cover"><h1>A Gentle Guide<br>to Dangerous Things</h1><p class="sub">the Operator's companion in the quiet art of defusing</p>${bombSvg}<div class="note" style="text-align:left">For the Operator's eyes only. Never let the one who holds the bomb read these pages.</div><p class="eyebrow">first edition &middot; good luck</p></div>`,
+`<h2 class="t">Before you begin</h2><p><span class="dc">Y</span>ou hold the book; your friend holds the bomb. You may speak but you must never look. Have them describe the face, puzzle out which trial they mean, and talk them through it before the clock runs out.</p><p>The screen carries a serial of three letters and three numbers, a clock, and the lives that remain. The trials may be solved in any order, and the screen names the ones still live. Solve every one and the bomb is defused. A wrong move is a strike: the lights flash, the box buzzes, a life is gone. Lose every life, or let the clock reach zero, and it goes off, after which the bomb cheerfully re-arms itself for another round.</p><p class="rule"><b>Do the dials first.</b> The buttons lie dead until all their lights hold steady, so no button counts for anything until the dials are finished.</p>`,
+`<h2 class="t">The Face of the Bomb</h2>${faceMap({aria:"The bomb face: cables along the top, lights and screen at the top, coloured buttons, the dials, switches on the front, and a button on each side.", cables:"cables", indicator:"lights", screen:"screen", buttons:"buttons", dials:"dials", switches:"switches", side:"side"})}<p><span class="dc">L</span>earn the face, so that a word from your friend is enough. The lights and the screen sit at the top. Below the lights are the coloured buttons, two on the face and one on each flank, four in all: blue, red, yellow, black. Across the middle run the dials. The switches make a row on the front. The cables hang along the very top edge.</p>`,
+`<h2 class="t">The Four Trials</h2>${safe5}<p><span class="dc">T</span>he bomb has four tempers, chosen before it is armed. Each asks for more of everything: more lights to settle, more cables to cut, more buttons in a row, and at its cruelest, more anchors to find among the switches. The rules on the pages that follow never change; only how much of each you face.</p><table class="tbl"><tr><th>Trial</th><th>Lights</th><th>Cables</th><th>Buttons</th><th>Anchors</th></tr><tr><td>Easy</td><td>1</td><td>1</td><td>1</td><td>1</td></tr><tr><td>Medium</td><td>2</td><td>2</td><td>1&ndash;2</td><td>1</td></tr><tr><td>Hard</td><td>3</td><td>3</td><td>1&ndash;3</td><td>1</td></tr><tr><td>Expert</td><td>3</td><td>4</td><td>4</td><td>4</td></tr></table>`,
+`<h2 class="t">The Dials</h2>${dialsSvg}<p><span class="dc">E</span>ach light answers to a pair of dials. Turn one dial of the pair: the further it sits from its secret spot the faster its light blinks, and the blinking slows as you close in. When the light holds steady that dial is set; tune the other, and when both sit right the light stays lit. When every light holds, the dials are done and the buttons wake.</p><table class="tbl"><tr><th>Light</th><th>Its two dials</th></tr><tr><td>Light 1</td><td>dials 1 and 2</td></tr><tr><td>Light 2</td><td>dials 3 and 4</td></tr><tr><td>Light 3</td><td>dials 5 and 6</td></tr></table><p class="sub">On Expert the dials are shuffled among the lights, so turn one and see which light wakes.</p>`,
+`<h2 class="t">The Buttons</h2>${keypadSvg}<p><span class="dc">O</span>nce the dials are done the lights take on a new pattern, each one dark, blinking, or steady. Every lit light calls for one button, named by how it burns, and you press them in the lights' own order, left to right. A wrong button is a strike.</p><table class="tbl"><tr><th>How the light burns</th><th>Button</th></tr><tr><td>Dark</td><td>skip it</td></tr><tr><td>Blinking slowly</td><td>Blue</td></tr><tr><td>Blinking fast</td><td>Red</td></tr><tr><td>Burning steady</td><td>Yellow</td></tr></table><p class="sub">Expert lights all three and sets their order by the serial's numbers, smallest first, then asks a fourth press: the button the serial's first number names, counting blue, red, yellow, black from nought.</p>`,
+`<h2 class="t">The Switches</h2>${leversSvg}<p><span class="dc">S</span>tart with every switch down. Raise one: if it holds in silence it is an anchor. If the box buzzes, that was no anchor, so lower it and try another. The hunt is free; nothing is lost until every anchor is up.</p><p>With the anchors found, raise the rest in order. Read the serial's last number: odd, and each step moves one switch to the right; even, one to the left, wrapping round the ends. A switch raised out of turn is a strike.</p><table class="tbl"><tr><th>Serial's last number</th><th>Each step</th></tr><tr><td>Odd</td><td>one to the right</td></tr><tr><td>Even</td><td>one to the left</td></tr></table><p class="sub">Easy through Hard hide a single anchor; Expert hides four, all to be found before you raise the rest.</p>`,
+`<h2 class="t">The Cables</h2>${wiresSvg}<p><span class="dc">F</span>ive cables hang along the top: green, yellow, red, blue, black. Each of the serial's numbers names one, counted up from the first cable, wrapping past the fifth back to the first. Cut the cable each number names; if two numbers fall on the same cable, it is cut but once. A wrong cable is a strike.</p><table class="tbl"><tr><th>A number</th><th>Its cable</th></tr><tr><td>1 or 6</td><td>1st, green</td></tr><tr><td>2 or 7</td><td>2nd, yellow</td></tr><tr><td>3 or 8</td><td>3rd, red</td></tr><tr><td>4 or 9</td><td>4th, blue</td></tr><tr><td>5 or 0</td><td>5th, black</td></tr></table><p class="sub">Use the first number on Easy, the first two on Medium, all three on Hard, and on Expert all three and their sum.</p>`,
+`<h2 class="t">On Keeping a Level Voice</h2>${safe2}<p><span class="dc">A</span> raised voice has never once cut the right cable. Your friend cannot see your face, only hear your words, so make them few and plain. Name the colour, name the number, and breathe.</p>`,
+`<h2 class="t">Never Cut With Your Teeth</h2>${safe3}<p><span class="dc">T</span>eeth are for sandwiches. A cable bitten through is a cable pulled at random, and random is the one thing this whole book exists to prevent.</p>`,
+`<h2 class="t">Do Not Lick the Bomb</h2>${safe1}<p><span class="dc">I</span>t will tell you nothing, and it tastes of solder and regret. Whatever the serial says, no number has ever asked to be tasted.</p>`,
+`<h2 class="t">Stay Awake</h2>${safe6}<p><span class="dc">T</span>he clock does not rest when you do. Many a fine Operator has closed their eyes for just a moment and woken to a quiet, smoking box.</p>`,
+`<h2 class="t">The Last Page</h2><p><span class="dc">T</span>here is nothing useful on the last page, and everyone looks here first. Go back, Operator; your friend is waiting, and the trial you want is somewhere in the middle, where useful things always hide.</p><p class="sub">Close the book gently. Begin again, slowly.</p>`
+],
+fr: [
+`<div class="cover"><h1>Un doux guide<br>des choses dangereuses</h1><p class="sub">le compagnon de l'Operateur dans l'art tranquille du desamorcage</p>${bombSvg}<div class="note" style="text-align:left">Pour les yeux de l'Operateur seul. Ne laissez jamais celui qui tient la bombe lire ces pages.</div><p class="eyebrow">premiere edition &middot; bonne chance</p></div>`,
+`<h2 class="t">Avant de commencer</h2><p><span class="dc">V</span>ous tenez le livre; votre ami tient la bombe. Vous pouvez parler mais jamais regarder. Faites-lui decrire le visage, devinez quelle epreuve il tient, et guidez-le avant que l'horloge n'arrive a zero.</p><p>L'ecran porte un numero de trois lettres et trois chiffres, une horloge, et les vies qui restent. Les epreuves se resolvent dans l'ordre que vous voulez, et l'ecran nomme celles encore actives. Resolvez-les toutes et la bombe est desamorcee. Une erreur est une faute: les lumieres clignotent, la bombe bourdonne, une vie s'en va. Perdez toutes les vies, ou laissez l'horloge atteindre zero, et elle saute, puis se rearme gaiement pour une autre manche.</p><p class="rule"><b>Faites les cadrans d'abord.</b> Les boutons restent morts tant que leurs lumieres ne tiennent pas fixes.</p>`,
+`<h2 class="t">Le visage de la bombe</h2>${faceMap({aria:"Le visage: cables en haut, lumieres et ecran en haut, boutons colores, cadrans, interrupteurs sur l'avant, un bouton de chaque cote.", cables:"cables", indicator:"lumieres", screen:"ecran", buttons:"boutons", dials:"cadrans", switches:"interrupteurs", side:"cote"})}<p><span class="dc">A</span>pprenez le visage, pour qu'un mot de votre ami suffise. Les lumieres et l'ecran sont en haut. Sous les lumieres, les boutons colores, deux sur la face et un de chaque cote, quatre en tout: bleu, rouge, jaune, noir. Au milieu courent les cadrans. Les interrupteurs forment une rangee sur l'avant. Les cables pendent le long du bord superieur.</p>`,
+`<h2 class="t">Les quatre epreuves</h2>${safe5}<p><span class="dc">L</span>a bombe a quatre humeurs, choisies avant l'armement. Chacune demande davantage de tout: plus de lumieres a regler, plus de cables a couper, plus de boutons a la suite, et au plus cruel, plus d'ancres a trouver parmi les interrupteurs. Les regles des pages suivantes ne changent jamais; seule change la quantite.</p><table class="tbl"><tr><th>Epreuve</th><th>Lumieres</th><th>Cables</th><th>Boutons</th><th>Ancres</th></tr><tr><td>Facile</td><td>1</td><td>1</td><td>1</td><td>1</td></tr><tr><td>Moyen</td><td>2</td><td>2</td><td>1&ndash;2</td><td>1</td></tr><tr><td>Difficile</td><td>3</td><td>3</td><td>1&ndash;3</td><td>1</td></tr><tr><td>Expert</td><td>3</td><td>4</td><td>4</td><td>4</td></tr></table>`,
+`<h2 class="t">Les cadrans</h2>${dialsSvg}<p><span class="dc">C</span>haque lumiere repond a une paire de cadrans. Tournez un cadran: plus il est loin de son point secret plus sa lumiere clignote vite, et le clignotement ralentit a mesure que vous approchez. Quand la lumiere tient fixe ce cadran est regle; reglez l'autre, et quand les deux sont bons la lumiere reste allumee. Quand toutes tiennent, les cadrans sont faits et les boutons s'eveillent.</p><table class="tbl"><tr><th>Lumiere</th><th>Ses deux cadrans</th></tr><tr><td>Lumiere 1</td><td>cadrans 1 et 2</td></tr><tr><td>Lumiere 2</td><td>cadrans 3 et 4</td></tr><tr><td>Lumiere 3</td><td>cadrans 5 et 6</td></tr></table><p class="sub">En Expert les cadrans sont melanges entre les lumieres: tournez-en un et voyez laquelle s'eveille.</p>`,
+`<h2 class="t">Les boutons</h2>${keypadSvg}<p><span class="dc">U</span>ne fois les cadrans faits, les lumieres prennent un nouveau motif, chacune eteinte, clignotante ou fixe. Chaque lumiere allumee appelle un bouton, nomme par sa facon de bruler, et vous les pressez dans l'ordre des lumieres, de gauche a droite. Un mauvais bouton est une faute.</p><table class="tbl"><tr><th>La lumiere</th><th>Bouton</th></tr><tr><td>Eteinte</td><td>passez</td></tr><tr><td>Clignote lentement</td><td>Bleu</td></tr><tr><td>Clignote vite</td><td>Rouge</td></tr><tr><td>Fixe</td><td>Jaune</td></tr></table><p class="sub">Expert allume les trois et fixe leur ordre par les chiffres du numero, du plus petit au plus grand, puis demande un quatrieme appui: le bouton que nomme le premier chiffre, en comptant bleu, rouge, jaune, noir a partir de zero.</p>`,
+`<h2 class="t">Les interrupteurs</h2>${leversSvg}<p><span class="dc">C</span>ommencez tous en bas. Levez-en un: s'il tient en silence c'est une ancre. Si la bombe bourdonne, ce n'etait pas une ancre, rabaissez-le et essayez-en un autre. La chasse est libre; rien n'est perdu avant que toutes les ancres soient levees.</p><p>Les ancres trouvees, levez le reste dans l'ordre. Lisez le dernier chiffre du numero: impair, chaque pas va d'un interrupteur vers la droite; pair, d'un vers la gauche, en faisant le tour. Un interrupteur leve hors de son tour est une faute.</p><table class="tbl"><tr><th>Dernier chiffre</th><th>Chaque pas</th></tr><tr><td>Impair</td><td>un vers la droite</td></tr><tr><td>Pair</td><td>un vers la gauche</td></tr></table><p class="sub">De Facile a Difficile, une seule ancre; Expert en cache quatre, toutes a trouver avant de lever le reste.</p>`,
+`<h2 class="t">Les cables</h2>${wiresSvg}<p><span class="dc">C</span>inq cables pendent en haut: vert, jaune, rouge, bleu, noir. Chaque chiffre du numero en nomme un, compte depuis le premier cable, en repartant du premier apres le cinquieme. Coupez le cable que chaque chiffre nomme; si deux chiffres tombent sur le meme, on ne le coupe qu'une fois. Un mauvais cable est une faute.</p><table class="tbl"><tr><th>Un chiffre</th><th>Son cable</th></tr><tr><td>1 ou 6</td><td>1er, vert</td></tr><tr><td>2 ou 7</td><td>2e, jaune</td></tr><tr><td>3 ou 8</td><td>3e, rouge</td></tr><tr><td>4 ou 9</td><td>4e, bleu</td></tr><tr><td>5 ou 0</td><td>5e, noir</td></tr></table><p class="sub">Le premier chiffre en Facile, les deux premiers en Moyen, les trois en Difficile, et en Expert les trois et leur somme.</p>`,
+`<h2 class="t">Gardez une voix posee</h2>${safe2}<p><span class="dc">U</span>ne voix qui monte n'a jamais coupe le bon cable. Votre ami ne voit pas votre visage, il entend vos mots: faites-les rares et clairs. Nommez la couleur, nommez le chiffre, et respirez.</p>`,
+`<h2 class="t">Ne coupez jamais avec les dents</h2>${safe3}<p><span class="dc">L</span>es dents sont pour les sandwichs. Un cable tranche d'un coup de dent est tire au hasard, et le hasard est la seule chose que ce livre existe pour empecher.</p>`,
+`<h2 class="t">Ne lechez pas la bombe</h2>${safe1}<p><span class="dc">E</span>lle ne vous dira rien, et elle a un gout de soudure et de regret. Quoi que dise le numero, aucun chiffre n'a jamais demande a etre goute.</p>`,
+`<h2 class="t">Restez eveille</h2>${safe6}<p><span class="dc">L</span>'horloge ne se repose pas quand vous le faites. Plus d'un bon Operateur a ferme les yeux un instant pour se reveiller devant une boite silencieuse et fumante.</p>`,
+`<h2 class="t">La derniere page</h2><p><span class="dc">I</span>l n'y a rien d'utile sur la derniere page, et tout le monde la regarde en premier. Revenez, Operateur; votre ami attend, et l'epreuve que vous cherchez est quelque part au milieu, la ou les choses utiles se cachent toujours.</p><p class="sub">Fermez le livre doucement. Recommencez, lentement.</p>`
+]
+};
+
+let language = (navigator.language || "en").toLowerCase().indexOf("fr") === 0 ? "fr" : "en";
+let index = 0;
+let chosen = false;                 // the operator must pick v1/v2 before browsing
+let detectedVersion = null;         // what the box reported, if connected
+
+const pageEl = document.getElementById("page");
+const countEl = document.getElementById("count");
+const prevEl = document.getElementById("prev");
+const nextEl = document.getElementById("next");
+
+function renderChooser() {
+    const fr = language === "fr";
+    const hint = detectedVersion
+        ? '<p class="sub">' + (fr ? "Cette boite indique " : "This box reports ") + detectedVersion + '.</p>'
+        : '';
+    pageEl.innerHTML =
+        '<div class="chooser"><h2 class="t">' + (fr ? "Quelle boite ?" : "Which box?") + '</h2>' +
+        '<p>' + (fr ? "Choisissez la Boombox que vous tenez. Les regles changent un peu entre elles."
+                    : "Choose the Boombox you are holding. The rules change a little between them.") + '</p>' +
+        '<div class="choosebtns">' +
+        '<button onclick="applyVersion(\'v1\')">Box v1<small>' + (fr ? "6 interrupteurs, 6 cadrans, cables" : "6 switches, 6 dials, cables") + '</small></button>' +
+        '<button onclick="applyVersion(\'v2\')">Box v2<small>' + (fr ? "5 interrupteurs, 5 cadrans, sans cables" : "5 switches, 5 dials, no cables") + '</small></button>' +
+        '</div>' + hint + '</div>';
+    countEl.textContent = fr ? "choisissez la boite" : "select your box";
+    prevEl.disabled = true;
+    nextEl.disabled = true;
+    document.getElementById("lang-en").className = language === "en" ? "on" : "";
+    document.getElementById("lang-fr").className = language === "fr" ? "on" : "";
+    document.documentElement.lang = language;
+    if (typeof updateVersionUI === "function") updateVersionUI();
+}
+
+function render() {
+    if (!chosen) { renderChooser(); return; }
+    const pages = PAGES[language];
+    if (index >= pages.length) index = pages.length - 1;
+    pageEl.innerHTML = pages[index];
+    countEl.textContent = "page " + (index + 1) + " / " + pages.length;
+    prevEl.disabled = index === 0;
+    nextEl.disabled = index === pages.length - 1;
+    pageEl.scrollTop = 0;
+    document.getElementById("lang-en").className = language === "en" ? "on" : "";
+    document.getElementById("lang-fr").className = language === "fr" ? "on" : "";
+    document.documentElement.lang = language;
+    if (typeof updateVersionUI === "function") updateVersionUI();
+}
+
+function go(step) {
+    const next = index + step;
+    if (next >= 0 && next < PAGES[language].length) { index = next; render(); }
+}
+
+function setLanguage(code) {
+    language = code;
+    render();
+}
+
+prevEl.addEventListener("click", () => go(-1));
+nextEl.addEventListener("click", () => go(1));
+document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") go(-1);
+    else if (e.key === "ArrowRight") go(1);
+});
+
+let touchStartX = null;
+pageEl.addEventListener("touchstart", (e) => { touchStartX = e.changedTouches[0].clientX; }, { passive: true });
+pageEl.addEventListener("touchend", (e) => {
+    if (touchStartX === null) return;
+    const delta = e.changedTouches[0].clientX - touchStartX;
+    if (Math.abs(delta) > 50) go(delta < 0 ? 1 : -1);
+    touchStartX = null;
+}, { passive: true });
+
+// ---- adapt the manual to the chosen box: drop the cable chapter / fix counts ----
+function adaptPages(cfg) {
+    // titles of the cable chapter, removed on a box with no cables
+    const CABLE_TITLE = ['<h2 class="t">The Cables', '<h2 class="t">Les cables'];
+    const faceEN = " The cables hang along the very top edge.";
+    const faceFR = " Les cables pendent le long du bord superieur.";
+    for (const lang of ["en", "fr"]) {
+        let pages = PAGES[lang];
+        if (cfg.cables === 0) {
+            pages = pages.filter(p => !CABLE_TITLE.some(t => p.includes(t)));
+            pages = pages.map(p => p.replace(faceEN, "").replace(faceFR, ""));
+        }
+        if (cfg.pots !== 6) {                        // v2 has five dials, not six
+            pages = pages.map(p => p
+                .replaceAll("six dials", "five dials").replaceAll("dials 5 and 6", "dial 5")
+                .replaceAll("six cadrans", "cinq cadrans").replaceAll("cadrans 5 et 6", "cadran 5"));
+        }
+        PAGES[lang] = pages;
+    }
+}
+
+// which box: v1 has cables + 6 of each, v2 has none + 5 of each
+const VERSIONS = { v1: { switches: 6, pots: 6, cables: 5 },
+                   v2: { switches: 5, pots: 5, cables: 0 } };
+const PRISTINE = { en: PAGES.en.slice(), fr: PAGES.fr.slice() };   // untouched masters
+let boxVersion = "v1";
+
+function updateVersionUI() {
+    const b1 = document.getElementById("box-v1"), b2 = document.getElementById("box-v2");
+    if (b1) b1.className = boxVersion === "v1" ? "on" : "";
+    if (b2) b2.className = boxVersion === "v2" ? "on" : "";
+    const tag = document.getElementById("boxver");
+    if (tag) tag.textContent = language === "fr" ? ("Boite " + boxVersion) : ("Box " + boxVersion);
+}
+
+function applyVersion(v) {
+    if (!VERSIONS[v]) return;
+    boxVersion = v;
+    chosen = true;                            // picking a box unlocks the pages
+    index = 0;
+    PAGES.en = PRISTINE.en.slice();           // always re-adapt from the masters
+    PAGES.fr = PRISTINE.fr.slice();
+    adaptPages(VERSIONS[v]);
+    render();
+    updateVersionUI();
+}
+
+async function boot() {
+    try {
+        const r = await fetch("/config.json", { cache: "no-store" });
+        if (r.ok) {
+            const c = await r.json();
+            detectedVersion = (c.version === "v2" || c.version === "v1") ? c.version
+                            : (c.cables ? "v1" : "v2");         // fall back to shape
+        }
+    } catch (e) { /* no box reachable */ }
+    // connected to a box -> trust it and open the pages; otherwise make them choose
+    if (detectedVersion) applyVersion(detectedVersion);
+    else render();                            // shows the chooser (chosen is false)
+}
+boot();
+</script>
+</body>
+</html>

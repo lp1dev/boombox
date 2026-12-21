@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "inputs": "mcp",
+  "i2c": { "sda": 8, "scl": 3 },
+  "mcp_addr": 32,
+  "lcd": { "sda": 17, "scl": 18, "addr": 39 },
+  "buzzer": 16,
+  "pots": [1, 2, 5, 7, 6, 4],
+  "pots_invert": [false, true, false, false, false, false],
+  "pots_min": [53, 50, 0, 0, 0, 0],
+  "pots_max": [100, 126, 127, 127, 127, 127],
+  "leds": [12, 13, 14],
+  "switches": { "bits": [4, 2, 3, 1, 0, 5] },
+  "buttons": { "bits": [8, 9, 11, 12], "names": ["BLUE", "RED", "YELLOW", "BLACK"] },
+  "cables": { "bits": [13, 7, 14, 6, 15], "names": ["GREEN", "YELLOW", "RED", "BLUE", "BLACK"] }
+}

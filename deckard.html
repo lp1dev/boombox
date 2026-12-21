@@ -65,16 +65,18 @@ a{color:inherit;}
   <a class="back" href="index.html">&larr; Boombox</a>
   <div class="spacer"></div>
   <div class="chip" id="midi">MIDI <b>searching&hellip;</b></div>
+  <select id="midi-sel" class="chip" title="MIDI input device"></select>
   <div class="transport">
+    <button class="play" id="import" title="Pull patches saved from the synth" style="background:var(--t5)">IMPORT SYNTH</button>
     <div class="bpm">BPM <input id="bpm" type="number" value="112" min="60" max="190"></div>
     <button class="play" id="play">PLAY</button>
   </div>
 </div>
-<div class="hint">Click the cells to build a pattern, each lane shows what is on that track. <b>Connect a Boombox over USB-MIDI</b> and the switches pick the lane, the dials ride these effects, the button cross plays the focused voice and the cables mute.</div>
+<div class="hint">Click the cells to build a pattern, each lane shows what is on that track. <b>Connect a Boombox over USB-MIDI</b> and the switches pick the lane to edit, the dials ride that lane's own effects (each track remembers its set), the button cross plays the focused voice and the cables mute. Build a sound in the <a href="synth.html">synth</a>, hit <b>To Deckard</b> there, then <b>Import synth</b> here.</div>
 
 <div class="rack" id="rack"></div>
 
-<div class="fx" id="fx"><span class="fxtitle">Dials</span></div>
+<div class="fx" id="fx"><span class="fxtitle">Dials &middot; editing <b id="fxedit" style="color:var(--ink)">Bass</b></span></div>
 
 <script>
 // ---- tracks: name, kind, colour, default pattern ----------------------
@@ -89,43 +91,54 @@ const KIND_LABEL = {kick:"drum",snare:"drum",hat:"drum",bass:"synth",lead:"synth
 
 let focus = 3;                       // which lane the dials edit
 const FX = ["Reverb","Filter","Drive","Delay","Gate","Level"];
-const fxVal = {Reverb:0.18, Filter:0.82, Drive:0.0, Delay:0.12, Gate:0.0, Level:0.8};
+const fxDefault = ()=>({Reverb:0.18, Filter:0.82, Drive:0.0, Delay:0.12, Gate:0.0, Level:0.8});
+let trackFx = TRACKS.map(fxDefault);   // EACH lane keeps its own effect set, in memory
 
-// ---- audio graph ------------------------------------------------------
-let ctx=null, master, filter, shaper, dryGain, delay, delayFb, delayWet, reverb, reverbWet, noiseBuf;
-let trackGain=[], trackGate=[], gateLFO=null, gateDepth=null;
+// ---- audio graph: one full effect chain PER TRACK ---------------------
+let ctx=null, master, noiseBuf, gateLFO=null;
+let trackGain=[], node=[];             // node[i] = that track's effect nodes
 
 function buildAudio(){
   ctx = new (window.AudioContext||window.webkitAudioContext)();
-  master = ctx.createGain(); master.gain.value = 0.9;
-  shaper = ctx.createWaveShaper(); setDrive(fxVal.Drive);
-  filter = ctx.createBiquadFilter(); filter.type="lowpass"; setFilter(fxVal.Filter);
-  // master chain: (tracks) -> shaper -> filter -> [dry + delay + reverb] -> out
-  shaper.connect(filter);
-  dryGain = ctx.createGain(); filter.connect(dryGain); dryGain.connect(ctx.destination);
-  // feedback delay
-  delay = ctx.createDelay(1.0); delay.delayTime.value = 0.26;
-  delayFb = ctx.createGain(); delayFb.gain.value = 0.34;
-  delayWet = ctx.createGain(); delayWet.gain.value = fxVal.Delay;
-  filter.connect(delay); delay.connect(delayFb); delayFb.connect(delay);
-  delay.connect(delayWet); delayWet.connect(ctx.destination);
-  // reverb (generated impulse)
-  reverb = ctx.createConvolver(); reverb.buffer = makeImpulse(2.2, 2.6);
-  reverbWet = ctx.createGain(); reverbWet.gain.value = fxVal.Reverb;
-  filter.connect(reverb); reverb.connect(reverbWet); reverbWet.connect(ctx.destination);
-  // per-track gain -> gate -> shaper
-  for(let i=0;i<TRACKS.length;i++){
-    const g = ctx.createGain(); g.gain.value = (i===focus? fxVal.Level : 0.8);
-    const gate = ctx.createGain(); gate.gain.value = 1;
-    g.connect(gate); gate.connect(shaper);
-    trackGain[i]=g; trackGate[i]=gate;
-  }
-  // trance gate LFO routed to the focused lane
-  gateLFO = ctx.createOscillator(); gateLFO.type="square"; gateLFO.frequency.value = 8;
-  gateDepth = ctx.createGain(); gateDepth.gain.value = 0;
-  gateLFO.connect(gateDepth); gateLFO.start();
-  routeGate();
+  master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
+  gateLFO = ctx.createOscillator(); gateLFO.type="square"; gateLFO.frequency.value = 8; gateLFO.start();
   noiseBuf = makeNoise();
+  trackGain=[]; node=[];
+  for(let i=0;i<TRACKS.length;i++) buildTrackChain(i);
+}
+function buildTrackChain(i){
+  const tin=ctx.createGain();                       // voices land here (this is Level)
+  const shaper=ctx.createWaveShaper();
+  const filter=ctx.createBiquadFilter(); filter.type="lowpass";
+  const dry=ctx.createGain();
+  const delay=ctx.createDelay(1.0); delay.delayTime.value=0.26;
+  const fb=ctx.createGain(); fb.gain.value=0.34;
+  const wet=ctx.createGain();
+  const rev=ctx.createConvolver(); rev.buffer=makeImpulse(2.0,2.6);
+  const revWet=ctx.createGain();
+  const sum=ctx.createGain();
+  const gate=ctx.createGain();
+  const gateDepth=ctx.createGain(); gateDepth.gain.value=0;
+  gateLFO.connect(gateDepth); gateDepth.connect(gate.gain);
+  tin.connect(shaper); shaper.connect(filter);
+  filter.connect(dry); dry.connect(sum);
+  filter.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(sum);
+  filter.connect(rev); rev.connect(revWet); revWet.connect(sum);
+  sum.connect(gate); gate.connect(master);
+  node[i]={tin,shaper,filter,dry,delay,fb,wet,rev,revWet,sum,gate,gateDepth};
+  trackGain[i]=tin;
+  for(const name of FX) applyFx(i,name);
+}
+function driveCurve(v){const k=v*100,n=256,c=new Float32Array(n);
+  for(let i=0;i<n;i++){const x=i*2/n-1;c[i]=(1+k)*x/(1+k*Math.abs(x));}return c;}
+function applyFx(i,name){
+  const nd=node[i]; if(!nd)return; const v=trackFx[i][name];
+  if(name==="Reverb") nd.revWet.gain.value=v;
+  else if(name==="Filter") nd.filter.frequency.value=200*Math.pow(60,v);
+  else if(name==="Drive") nd.shaper.curve=driveCurve(v);
+  else if(name==="Delay") nd.wet.gain.value=v;
+  else if(name==="Level") nd.tin.gain.value=v;
+  else if(name==="Gate"){ nd.gateDepth.gain.value=v*0.5; nd.gate.gain.value=1-v*0.5; }
 }
 function makeImpulse(dur, decay){
   const n = ctx.sampleRate*dur, b = ctx.createBuffer(2,n,ctx.sampleRate);
@@ -183,6 +196,15 @@ function trig(i, t){
     o.type="square"; o2.type="sawtooth"; o.frequency.value=mtof(T.note); o2.frequency.value=mtof(T.note)*1.004;
     env(g,t,0.005,0.22,0.5); o.connect(g); o2.connect(g); g.connect(out);
     o.start(t);o2.start(t);o.stop(t+0.28);o2.stop(t+0.28);
+  }else if(T.kind==="synth2"){                     // a patch exported from the analog synth
+    const p=T.patch||{};
+    const o=ctx.createOscillator(), o2=ctx.createOscillator(), lp=ctx.createBiquadFilter(), g=ctx.createGain();
+    o.type=p.wave||"sawtooth"; o2.type=p.wave||"sawtooth";
+    const f=mtof(T.note); o.frequency.value=f; o2.frequency.value=f*(1+(p.detune||0.004));
+    lp.type="lowpass"; lp.frequency.value=200*Math.pow(60, p.cutoff!=null?p.cutoff:0.6); lp.Q.value=(p.reso||0.2)*18;
+    const rel=p.release||0.3; env(g,t,0.006,rel,0.6);
+    o.connect(lp); o2.connect(lp); lp.connect(g).connect(out);
+    o.start(t);o2.start(t);o.stop(t+rel+0.05);o2.stop(t+rel+0.05);
   }
   flash(i);
 }
@@ -214,67 +236,95 @@ function stop(){
 const rack=document.getElementById("rack"), fxEl=document.getElementById("fx");
 const playBtn=document.getElementById("play"), bpmEl=document.getElementById("bpm");
 const cells=[];        // cells[trackIndex][step]
-TRACKS.forEach((T,i)=>{
-  T.mute=false;
-  const row=document.createElement("div"); row.className="track"; row.style.setProperty("--c",`var(${T.c})`);
-  const head=document.createElement("div"); head.className="thead";
-  head.innerHTML=`<div class="tname">${T.name}<span>${KIND_LABEL[T.kind]}</span></div>`;
-  const ctrl=document.createElement("div"); ctrl.className="tctrl";
-  const mute=document.createElement("button"); mute.className="tbtn mute"; mute.textContent="MUTE";
-  mute.onclick=()=>{T.mute=!T.mute; mute.classList.toggle("on",T.mute);};
-  const sel=document.createElement("button"); sel.className="tbtn sel"; sel.textContent="EDIT";
-  sel.onclick=()=>setFocus(i);
-  const meter=document.createElement("div"); meter.className="meter"; meter.innerHTML="<i></i>";
-  ctrl.append(mute,sel,meter); head.append(ctrl); row.append(head);
-  const steps=document.createElement("div"); steps.className="steps"; cells[i]=[];
-  for(let s=0;s<16;s++){
-    const c=document.createElement("div"); c.className="cell"+((s%4===0)?" q":"")+(T.pat[s]?" on":"");
-    c.onclick=()=>{T.pat[s]=T.pat[s]?0:1; c.classList.toggle("on",!!T.pat[s]);};
-    steps.append(c); cells[i][s]=c;
-  }
-  row.append(steps); rack.append(row); T._sel=sel; T._meter=meter.firstChild;
-});
-function setFocus(i){ focus=i; TRACKS.forEach((T,k)=>T._sel.classList.toggle("on",k===i));
-  if(ctx){ for(let k=0;k<trackGain.length;k++) trackGain[k].gain.value=(k===i?fxVal.Level:0.8); routeGate(); } }
-setFocus(focus);
+function buildRack(){
+  rack.innerHTML=""; cells.length=0;
+  TRACKS.forEach((T,i)=>{
+    if(T.mute===undefined) T.mute=false;
+    const row=document.createElement("div"); row.className="track"; row.style.setProperty("--c",`var(${T.c})`);
+    const head=document.createElement("div"); head.className="thead";
+    head.innerHTML=`<div class="tname">${T.name}<span>${KIND_LABEL[T.kind]||"synth"}</span></div>`;
+    const ctrl=document.createElement("div"); ctrl.className="tctrl";
+    const mute=document.createElement("button"); mute.className="tbtn mute"; mute.textContent="MUTE";
+    mute.classList.toggle("on",!!T.mute);
+    mute.onclick=()=>{T.mute=!T.mute; mute.classList.toggle("on",T.mute);};
+    const sel=document.createElement("button"); sel.className="tbtn sel"; sel.textContent="EDIT";
+    sel.onclick=()=>setFocus(i);
+    const meter=document.createElement("div"); meter.className="meter"; meter.innerHTML="<i></i>";
+    ctrl.append(mute,sel,meter); head.append(ctrl); row.append(head);
+    const steps=document.createElement("div"); steps.className="steps"; cells[i]=[];
+    for(let s=0;s<16;s++){
+      const c=document.createElement("div"); c.className="cell"+((s%4===0)?" q":"")+(T.pat[s]?" on":"");
+      c.onclick=()=>{T.pat[s]=T.pat[s]?0:1; c.classList.toggle("on",!!T.pat[s]);};
+      steps.append(c); cells[i][s]=c;
+    }
+    row.append(steps); rack.append(row); T._sel=sel; T._meter=meter.firstChild;
+  });
+  TRACKS.forEach((T,k)=>T._sel.classList.toggle("on",k===focus));
+}
+buildRack();
+function setFocus(i){ if(i<0||i>=TRACKS.length) return; focus=i;
+  TRACKS.forEach((T,k)=>T._sel.classList.toggle("on",k===i));
+  FX.forEach(name=>{ if(KMAP._els&&KMAP._els[name]) KMAP._els[name].render(); });
+  const lab=document.getElementById("fxedit"); if(lab) lab.textContent=TRACKS[focus].name;
+}
 
 function drawPlayhead(s){
   for(let i=0;i<cells.length;i++){ for(let k=0;k<16;k++) cells[i][k].classList.toggle("play", k===s); }
 }
 function flash(i){ const m=TRACKS[i]._meter; m.style.width="100%"; setTimeout(()=>m.style.width="0%",70); }
 
-// knobs
-const KMAP={Reverb:v=>{if(ctx)reverbWet.gain.value=v;}, Filter:v=>{if(ctx)setFilter(v);},
-  Drive:v=>{if(ctx)setDrive(v);}, Delay:v=>{if(ctx)delayWet.gain.value=v;},
-  Gate:v=>{if(ctx)routeGate();}, Level:v=>{if(ctx)trackGain[focus].gain.value=v;}};
+// knobs - always act on the CURRENTLY FOCUSED track's own effect set
+const KMAP={_els:{}};
 FX.forEach(name=>{
   const k=document.createElement("div"); k.className="knob";
   const d=document.createElement("div"); d.className="dial";
   const lbl=document.createElement("div"); lbl.className="lbl"; lbl.textContent=name;
   const val=document.createElement("div"); val.className="val mono";
-  function render(){ const v=fxVal[name]; d.style.setProperty("--a",(-135+v*270)+"deg"); val.textContent=Math.round(v*100); }
+  function render(){ const v=trackFx[focus][name]; d.style.setProperty("--a",(-135+v*270)+"deg"); val.textContent=Math.round(v*100); }
   render();
   let drag=false,sy=0,sv=0;
-  d.addEventListener("pointerdown",e=>{drag=true;sy=e.clientY;sv=fxVal[name];d.setPointerCapture(e.pointerId);});
+  d.addEventListener("pointerdown",e=>{drag=true;sy=e.clientY;sv=trackFx[focus][name];d.setPointerCapture(e.pointerId);});
   d.addEventListener("pointermove",e=>{if(!drag)return; let v=sv+(sy-e.clientY)/160; v=Math.max(0,Math.min(1,v));
-    fxVal[name]=v; render(); KMAP[name](v);});
+    trackFx[focus][name]=v; render(); applyFx(focus,name);});
   d.addEventListener("pointerup",()=>drag=false);
-  k.append(d,lbl,val); fxEl.append(k); KMAP._els=KMAP._els||{}; KMAP._els[name]={render};
+  k.append(d,lbl,val); fxEl.append(k); KMAP._els[name]={render};
 });
-function setKnob(name,v){ v=Math.max(0,Math.min(1,v)); fxVal[name]=v; KMAP._els[name].render(); KMAP[name](v); }
+function setKnob(name,v){ v=Math.max(0,Math.min(1,v)); trackFx[focus][name]=v; KMAP._els[name].render(); applyFx(focus,name); }
 
 playBtn.onclick=()=> playing?stop():start();
 document.addEventListener("keydown",e=>{ if(e.code==="Space"){e.preventDefault(); playing?stop():start();}
-  else if(e.key>="1"&&e.key<="5") setFocus(+e.key-1); });
+  else if(e.key>="1"&&e.key<="9") setFocus(+e.key-1); });
 
 // ---- optional Boombox over Web MIDI -----------------------------------
 const midiChip=document.getElementById("midi");
+const midiSel=document.getElementById("midi-sel");
+let midiAcc=null, midiChosen="all";          // "all" or a specific input id
+function routeMidi(){
+  if(!midiAcc)return;
+  midiAcc.inputs.forEach(inp=>{ inp.onmidimessage=(midiChosen==="all"||inp.id===midiChosen)?onMidi:null; });
+}
+function rescan(){
+  if(!midiAcc)return;
+  const ids=[...midiAcc.inputs.keys()];
+  midiSel.innerHTML="";
+  const all=document.createElement("option"); all.value="all"; all.textContent="All inputs"; midiSel.appendChild(all);
+  let boombox=null, preferred=null;
+  midiAcc.inputs.forEach(inp=>{
+    const nm=(inp.name||("input "+inp.id)); const low=nm.toLowerCase();
+    const o=document.createElement("option"); o.value=inp.id; o.textContent=nm; midiSel.appendChild(o);
+    if(/boombox|esp|pico|micropython/.test(low)) boombox=inp.id;
+    if(!preferred && !/through/.test(low)) preferred=inp.id;   // skip the ALSA loopback
+  });
+  if(midiChosen!=="all" && !ids.includes(midiChosen)) midiChosen="all";
+  if(midiChosen==="all" && (boombox||preferred)) midiChosen=boombox||preferred;
+  midiSel.value=midiChosen;
+  midiChip.innerHTML = ids.length ? `MIDI <b>${ids.length} input${ids.length>1?"s":""}</b>` : 'MIDI <b style="color:var(--mut)">no inputs</b>';
+  routeMidi();
+}
+if(midiSel) midiSel.addEventListener("change",()=>{ midiChosen=midiSel.value; routeMidi(); });
 if(navigator.requestMIDIAccess){
-  navigator.requestMIDIAccess().then(acc=>{
-    function scan(){ let found=null; acc.inputs.forEach(inp=>{ if(/boombox|midi|esp/i.test(inp.name||"")) found=inp.name; inp.onmidimessage=onMidi; });
-      midiChip.innerHTML = found? `MIDI <b>${found}</b>` : `MIDI <b style="color:var(--mut)">connect a Boombox</b>`; }
-    scan(); acc.onstatechange=scan;
-  }).catch(()=>{ midiChip.innerHTML='MIDI <b style="color:var(--mut)">unavailable</b>'; });
+  navigator.requestMIDIAccess().then(acc=>{ midiAcc=acc; rescan(); acc.onstatechange=rescan; })
+    .catch(()=>{ midiChip.innerHTML='MIDI <b style="color:var(--mut)">unavailable</b>'; });
 }else midiChip.innerHTML='MIDI <b style="color:var(--mut)">not in this browser</b>';
 function onMidi(e){
   const [st,d1,d2]=e.data, cmd=st&0xf0;
@@ -282,8 +332,35 @@ function onMidi(e){
     if(d1>=20&&d1<=25){ setKnob(FX[d1-20], d2/127); }
     else if(d1>=30&&d1<=34){ setFocus(d1-30); }
     else if(d1>=40&&d1<=44){ const i=d1-40; TRACKS[i].mute=(d2>=64); document.querySelectorAll(".tbtn.mute")[i].classList.toggle("on",TRACKS[i].mute); }
-  }else if(cmd===0x90 && d2>0){ if(!ctx) buildAudio(); trig(focus, ctx.currentTime); } // button cross plays focused voice
+  }else if(cmd===0x90 && d2>0){
+    if(d1>=72){ setFocus(Math.min((d1-72)>>1, TRACKS.length-1)); } // a switch raised -> edit that lane's effects
+    else { if(!ctx) buildAudio(); trig(focus, ctx.currentTime); }    // a button cross plays the focused voice
+  }
 }
+
+// ---- import patches saved from the analog synth -----------------------
+const IMPORT_KEY="boombox.synthPatches";
+const SYNTH_COLOURS=["--t3","--t5","--t1","--t2","--t4"];
+function addSynthTrack(patch){
+  const idx=TRACKS.length;
+  TRACKS.push({ name:patch.name||("Synth "+(idx+1)), kind:"synth2",
+    c:SYNTH_COLOURS[idx%SYNTH_COLOURS.length], note:(patch.note!=null?patch.note:60),
+    patch:patch, mute:false, pat:[1,0,0,0, 0,0,1,0, 0,0,1,0, 0,1,0,0] });
+  trackFx.push(fxDefault());
+  KIND_LABEL.synth2="imported";
+  if(ctx) buildTrackChain(idx);          // give the new lane its own live effect chain
+  buildRack(); setFocus(idx);
+}
+function flashImport(msg){ const b=document.getElementById("import"), o=b.dataset.o||b.textContent;
+  b.dataset.o=o; b.textContent=msg.toUpperCase(); setTimeout(()=>b.textContent=o,1500); }
+function importSynths(){
+  let list=[]; try{ list=JSON.parse(localStorage.getItem(IMPORT_KEY)||"[]"); }catch(e){}
+  if(!Array.isArray(list)||!list.length){ flashImport("nothing saved yet"); return; }
+  list.forEach(addSynthTrack);
+  localStorage.removeItem(IMPORT_KEY);
+  flashImport(list.length+" added");
+}
+document.getElementById("import").onclick=importSynths;
 </script>
 </body>
 </html>

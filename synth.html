@@ -97,6 +97,13 @@ a{color:inherit;}
 .step{font:inherit;font-size:16px;width:30px;height:34px;background:linear-gradient(180deg,#e66,#c33);border:1px solid #902;color:#fff;cursor:pointer;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 2px 0 #902;}
 .step:active{transform:translateY(1px);}
+.gwrap{display:flex;flex-direction:column;gap:8px;flex:1;min-width:250px;}
+.ggrid{display:flex;gap:4px;flex-wrap:wrap;}
+.gstep{width:20px;height:28px;border:1px solid #6b5844;border-radius:4px;background:#2a2d34;cursor:pointer;transition:background .08s;}
+.gstep.on{background:#46c99e;box-shadow:0 0 6px #46c99e88;}
+.gpre{display:flex;gap:6px;flex-wrap:wrap;}
+.gpb{font:inherit;font-size:12px;padding:4px 10px;background:#2a2d34;border:1px solid #6b5844;border-radius:5px;color:#ddd;cursor:pointer;}
+.gpb:hover{background:#3a3d44;}
 /* keyboard */
 .kbd{margin-top:18px;}
 .keys{position:relative;height:124px;border:1px solid #6b5f42;background:#2a2317;overflow:hidden;touch-action:none;
@@ -132,6 +139,8 @@ a{color:inherit;}
       <div class="tagline">Monophonic voice &middot; proof of concept</div>
       <div class="spacer"></div>
       <div class="chip tagline" id="midi">MIDI searching</div>
+      <select id="midi-sel" class="chip tagline" title="MIDI input device"></select>
+      <button class="chip tagline" id="todeckard" title="Send this patch to Deckard-lite as a new track" style="cursor:pointer;background:none;color:inherit;border:1px solid currentColor">&rarr; DECKARD</button>
       <a class="back" href="index.html">&larr; Boombox</a>
       <button class="power" id="run"><span class="lamp"></span><span id="ptxt">POWER</span></button>
     </div>
@@ -153,7 +162,7 @@ a{color:inherit;}
         <span>ROOT OCTAVE</span><button id="octdn">&ndash;</button><button id="octup">+</button>
         <span style="margin-left:8px">Click a key, press <b>A&ndash;K</b>, or let the box&rsquo;s buttons move the root.</span>
       </div>
-      <div class="foot">Flip <b>POWER</b> and a note is already sounding (browsers stay silent until you click). Move the root with the keys or the box&rsquo;s <b>button cross</b>. The red-capped row, <b>D1&ndash;D6</b>, is exactly the box&rsquo;s six dials: cutoff, tempo, reverb, delay, drive, volume (resonance moved to the Shape panel). Everything else lives in software. The <b>five cut-wires</b> are the patchbay (C1&ndash;C5): plug one to switch on an effect that only makes sense as on/off, chorus, phaser, ring mod, the trance gate and the arpeggiator. Reverb, delay and drive stay on their own dials. Over MIDI the cables ride CC40&ndash;44, so unplugging one on the box flips the module here.</div>
+      <div class="foot">Flip <b>POWER</b> and a note is already sounding (browsers stay silent until you click). Move the root with the keys or the box&rsquo;s <b>button cross</b>. The red-capped row, <b>D1&ndash;D6</b>, is exactly the box&rsquo;s six dials: cutoff, tempo, reverb, delay, drive, volume (resonance moved to the Shape panel). Everything else lives in software. The <b>six effect toggles</b> (SW1&ndash;SW6) are the box&rsquo;s switches: flip one to switch on an effect that only makes sense as on/off, chorus, phaser, ring mod, the trance gate, the arpeggiator and a tremolo. Draw the gate&rsquo;s rhythm in the little squares. Reverb, delay and drive stay on their own dials. The four <b>buttons</b> shift the root: blue down a tone, red up a tone, yellow down a semitone, black up a semitone.</div>
     </div>
   </div>
   <div class="cheek r"></div>
@@ -167,10 +176,11 @@ const MLAB={chromatic:"Chromatic",major:"Major",minor:"Minor",dorian:"Dorian",ph
 const S={running:false,root:48,wave:"sawtooth",detune:0.22,cutoff:0.55,reso:0.22,env:0.5,attack:0.02,release:0.45,
   reverb:0.2,delay:0.12,drive:0.0,volume:0.6,bpm:110,rate:0.5,mode:"lydian",chord:"root",arp:false,arpPat:"up",
   gate:0.5,arpOct:1,comThresh:0.42,comRatio:0.35,comMakeup:0.5,
-  tgOn:false,tgDepth:0.6,tgRate:0.25,tgShape:"sine",cable:[false,false,false,false,false]};
+  tgOn:false,tgDepth:0.6,tgRate:0.25,tgSteps:[1,1,0,0,1,1,0,0,1,1,0,0,1,1,0,0],
+  tremRate:5.5,tremDepth:0.5,cable:[false,false,false,false,false,false]};
 
 // ---------- audio ----------
-let ctx=null,master,comp,compGain,tg,analyser,scopeData,voiceBus,shaper,filter,dry,delay,dfb,dwet,reverb,rwet,chorusWet,phaserWet,ringWet,gateNextT=0;
+let ctx=null,master,comp,compGain,tg,trem,tremModDepth,analyser,scopeData,voiceBus,shaper,filter,dry,delay,dfb,dwet,reverb,rwet,chorusWet,phaserWet,ringWet,gateNextT=0;
 const held={};
 function audio(){ if(ctx)return;
   ctx=new (window.AudioContext||window.webkitAudioContext)();
@@ -179,8 +189,12 @@ function audio(){ if(ctx)return;
   comp.threshold.value=-(S.comThresh*48);comp.ratio.value=1+S.comRatio*19;
   compGain=ctx.createGain();compGain.gain.value=0.5+S.comMakeup*1.5;
   tg=ctx.createGain();tg.gain.value=1;
+  // tremolo: an LFO modulating a gain stage, in series before the gate
+  trem=ctx.createGain();trem.gain.value=1;
+  const tremLFO=ctx.createOscillator();tremLFO.type="sine";tremLFO.frequency.value=S.tremRate;
+  tremModDepth=ctx.createGain();tremModDepth.gain.value=0;tremLFO.connect(tremModDepth);tremModDepth.connect(trem.gain);tremLFO.start();
   analyser=ctx.createAnalyser();analyser.fftSize=1024;scopeData=new Uint8Array(analyser.fftSize);
-  master.connect(comp);comp.connect(compGain);compGain.connect(tg);tg.connect(analyser);tg.connect(ctx.destination);
+  master.connect(comp);comp.connect(compGain);compGain.connect(trem);trem.connect(tg);tg.connect(analyser);tg.connect(ctx.destination);
   voiceBus=ctx.createGain();
   shaper=ctx.createWaveShaper();setDrive(S.drive);
   filter=ctx.createBiquadFilter();filter.type="lowpass";filter.Q.value=S.reso*18;setCut(S.cutoff);
@@ -204,7 +218,7 @@ function audio(){ if(ctx)return;
   // ring modulator: signal multiplied by a fixed carrier
   const ringMod=ctx.createGain();ringMod.gain.value=0;const ringOsc=ctx.createOscillator();ringOsc.type="sine";ringOsc.frequency.value=220;ringOsc.connect(ringMod.gain);ringOsc.start();
   ringWet=ctx.createGain();ringWet.gain.value=0;filter.connect(ringMod);ringMod.connect(ringWet);ringWet.connect(master);
-  effReverb();effDelay();effDrive();effChorus();effPhaser();effRing();drawScope();
+  effReverb();effDelay();effDrive();effChorus();effPhaser();effRing();effTrem();drawScope();
 }
 function impulse(dur,dec){const n=ctx.sampleRate*dur,b=ctx.createBuffer(2,n,ctx.sampleRate);
   for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,dec);}return b;}
@@ -216,17 +230,12 @@ function effDrive(){if(ctx)setDrive(S.drive);}
 function effChorus(){if(ctx)chorusWet.gain.value=S.cable[0]?0.6:0;}
 function effPhaser(){if(ctx)phaserWet.gain.value=S.cable[1]?0.55:0;}
 function effRing(){if(ctx)ringWet.gain.value=S.cable[2]?0.35:0;}
+function effTrem(){if(!ctx)return;const d=S.cable[5]?S.tremDepth:0;trem.gain.value=1-d;tremModDepth.gain.value=d;}
 function tgOff(){if(ctx){tg.gain.cancelScheduledValues(ctx.currentTime);tg.gain.setValueAtTime(1,ctx.currentTime);}}
-// gate shape as a scheduled gain curve (click-free: continuous, each pulse ends closed)
-function gateCurve(shape,low){const N=64,a=new Float32Array(N);
-  for(let i=0;i<N;i++){const x=i/(N-1);let f;
-    if(shape==="square")f=x<0.04?x/0.04:(x<0.5?1:(x<0.54?1-(x-0.5)/0.04:0));
-    else if(shape==="saw")f=x<0.04?x/0.04:Math.max(0,1-(x-0.04)/0.7);
-    else if(shape==="swell")f=x<0.9?x/0.9:Math.max(0,1-(x-0.9)/0.1);
-    else if(shape==="tri")f=x<0.5?x*2:(1-x)*2;
-    else f=Math.sin(Math.PI*x);
-    a[i]=low+(1-low)*f;}
-  return a;}
+// gate shape is drawn by the user as 16 on/off steps; build a click-reduced curve
+function gateCurve(steps,low){const N=steps.length,SUB=8,a=new Float32Array(N*SUB+1);
+  for(let i=0;i<N;i++){const hi=steps[i]?1:low;for(let j=0;j<SUB;j++)a[i*SUB+j]=hi;}
+  a[N*SUB]=steps[0]?1:low;return a;}
 function resumeCtx(){ if(ctx&&ctx.state!=="running") ctx.resume(); }
 const mtof=n=>440*Math.pow(2,(n-69)/12);
 
@@ -269,8 +278,8 @@ function scheduler(){ if(!S.running||!ctx)return;
       if(S.arpPat==="random")n=v[Math.floor(Math.random()*v.length)];
       else{const seq=arpSeq(v);n=seq[step%seq.length];} stab(n,nextT);step++;}}
     nextT+=stepDur();}
-  if(S.tgOn){const gd=(60/S.bpm)*S.tgRate;
-    while(gateNextT<ctx.currentTime+0.1){ tg.gain.setValueCurveAtTime(gateCurve(S.tgShape,1-S.tgDepth),gateNextT,gd*0.98); gateNextT+=gd; }}}
+  if(S.tgOn){const stepLen=(60/S.bpm)*S.tgRate,gd=stepLen*S.tgSteps.length;
+    while(gateNextT<ctx.currentTime+0.1){ tg.gain.setValueCurveAtTime(gateCurve(S.tgSteps,1-S.tgDepth),gateNextT,gd*0.995); gateNextT+=gd; }}}
 function arpSeq(v){ if(S.arpPat==="down")return [...v].reverse();
   if(S.arpPat==="updown"){const d=[...v].reverse().slice(1,-1);return v.concat(d);}
   if(S.arpPat==="downup"){const u=[...v].slice(1,-1);return [...v].reverse().concat(u);}
@@ -336,19 +345,31 @@ panel(4,"Shape",r=>{ r.append(knob("reso","Reso"),knob("env","Flt Env"),knob("at
 panel(12,"The six dials — the box's pots",r=>{
   r.append(knob("cutoff","Cutoff",1,1),knob("bpm","Tempo",1,2,{min:50,max:200}),knob("reverb","Reverb",1,3),
            knob("delay","Delay",1,4),knob("drive","Drive",1,5),knob("volume","Volume",1,6)); });
-panel(12,"Patchbay — the 5 cut-wires",r=>{ r.style.gap="30px";
-  const tgt=["Chorus","Phaser","Ring","Trance","Arp"];
+panel(12,"Switches — 6 effect toggles",r=>{ r.style.gap="30px";
+  const tgt=["Chorus","Phaser","Ring","Trance","Arp","Tremolo"];
   tgt.forEach((nm,i)=>{ const c=el("div","cable"+(S.cable[i]?" on":""));
-    c.append(el("div","jack"),el("div","clbl","C"+(i+1)),el("div","ctgt",nm));
+    c.append(el("div","jack"),el("div","clbl","SW"+(i+1)),el("div","ctgt",nm));
     c.onclick=()=>cableToggle(i); r.append(c); cableEls[i]=c; }); });
-panel(6,"Trance gate — patch C4 to enable",r=>{ r.append(knob("tgDepth","Depth"));
-  r.append(opts("Shape",()=>S.tgShape,[["sine","Sine"],["square","Sqr"],["tri","Tri"],["saw","Saw"],["swell","Swell"]],v=>{S.tgShape=v;}));
-  r.append(opts("Rate",()=>String(S.tgRate),[["0.5","1/8"],["0.25","1/16"],["0.1667","1/16T"],["0.125","1/32"]],v=>{S.tgRate=+v;})); });
+panel(12,"Trance gate — flip SW4, then draw the shape",r=>{ r.style.flexWrap="wrap";
+  r.append(knob("tgDepth","Depth"));
+  r.append(opts("Step",()=>String(S.tgRate),[["0.5","1/8"],["0.25","1/16"],["0.1667","1/16T"],["0.125","1/32"]],v=>{S.tgRate=+v;}));
+  const wrap=el("div","gwrap"),grid=el("div","ggrid");
+  S.tgSteps.forEach((v,i)=>{ const sq=el("div","gstep"+(v?" on":"")); sq.title="step "+(i+1);
+    sq.onclick=()=>{ S.tgSteps[i]=S.tgSteps[i]?0:1; sq.classList.toggle("on",!!S.tgSteps[i]); };
+    grid.append(sq); });
+  const pre=el("div","gpre");
+  [["Pulse",[1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]],["Trance",[1,1,0,0,1,1,0,0,1,1,0,0,1,1,0,0]],
+   ["Build",[1,0,0,0,1,0,0,1,1,0,1,1,1,1,1,1]],["Open",[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]]].forEach(([nm,pat])=>{
+    const b=el("button","gpb",nm); b.onclick=()=>{ for(let i=0;i<16;i++)S.tgSteps[i]=pat[i];
+      grid.querySelectorAll(".gstep").forEach((sq,j)=>sq.classList.toggle("on",!!S.tgSteps[j])); };
+    pre.append(b); });
+  wrap.append(grid,pre); r.append(wrap); });
 panel(6,"Compressor",r=>{ r.append(knob("comThresh","Thresh"),knob("comRatio","Ratio"),knob("comMakeup","Makeup")); });
 function cableToggle(i){ S.cable[i]=!S.cable[i]; if(cableEls[i])cableEls[i].classList.toggle("on",S.cable[i]);
   if(i===0)effChorus();else if(i===1)effPhaser();else if(i===2)effRing();
   else if(i===3){S.tgOn=S.cable[3];if(S.tgOn){if(ctx)gateNextT=ctx.currentTime+0.03;}else tgOff();}
-  else if(i===4){S.arp=S.cable[4];step=0;applyDrone();} }
+  else if(i===4){S.arp=S.cable[4];step=0;applyDrone();}
+  else if(i===5)effTrem(); }
 function restart(){if(S.running){Object.keys(held).map(Number).forEach(releaseHeld);applyDrone();}}
 
 // keyboard sets root
@@ -376,16 +397,63 @@ showNow();
 
 // Web MIDI
 const midiChip=document.getElementById("midi");
-if(navigator.requestMIDIAccess){navigator.requestMIDIAccess().then(acc=>{
-  function scan(){let f=null;acc.inputs.forEach(inp=>{if(/boombox|midi|esp/i.test(inp.name||""))f=inp.name;inp.onmidimessage=onMidi;});
-    midiChip.textContent=f?("MIDI "+f):"MIDI connect a Boombox";}
-  scan();acc.onstatechange=scan;}).catch(()=>midiChip.textContent="MIDI unavailable");
+const midiSel=document.getElementById("midi-sel");
+let midiAcc=null, midiChosen="all";          // "all" or a specific input id
+function routeMidi(){
+  if(!midiAcc)return;
+  midiAcc.inputs.forEach(inp=>{ inp.onmidimessage=(midiChosen==="all"||inp.id===midiChosen)?onMidi:null; });
+}
+function rescan(){
+  if(!midiAcc)return;
+  const ids=[...midiAcc.inputs.keys()];
+  // build the dropdown: "All inputs" + every input by name
+  midiSel.innerHTML="";
+  const all=document.createElement("option"); all.value="all"; all.textContent="All inputs"; midiSel.appendChild(all);
+  let boombox=null, preferred=null;
+  midiAcc.inputs.forEach(inp=>{
+    const nm=(inp.name||("input "+inp.id)); const low=nm.toLowerCase();
+    const o=document.createElement("option"); o.value=inp.id; o.textContent=nm; midiSel.appendChild(o);
+    if(/boombox|esp|pico|micropython/.test(low)) boombox=inp.id;
+    if(!preferred && !/through/.test(low)) preferred=inp.id;   // skip the ALSA loopback
+  });
+  // auto-pick a real device the first time (or if the chosen one vanished)
+  if(midiChosen!=="all" && !ids.includes(midiChosen)) midiChosen="all";
+  if(midiChosen==="all" && (boombox||preferred)) midiChosen=boombox||preferred;
+  midiSel.value=midiChosen;
+  midiChip.textContent = ids.length ? ("MIDI "+ids.length+" input"+(ids.length>1?"s":"")) : "MIDI no inputs";
+  routeMidi();
+}
+if(midiSel) midiSel.addEventListener("change",()=>{ midiChosen=midiSel.value; routeMidi(); });
+if(navigator.requestMIDIAccess){
+  navigator.requestMIDIAccess().then(acc=>{ midiAcc=acc; rescan(); acc.onstatechange=rescan; })
+    .catch(()=>midiChip.textContent="MIDI unavailable");
 }else midiChip.textContent="MIDI not in this browser";
 function onMidi(e){const [st,d1,d2]=e.data,cmd=st&0xf0;
-  if(cmd===0x90&&d2>0){if(!S.running)power(true);setRoot(d1);}
-  else if(cmd===0xB0){const map={20:"cutoff",21:"bpm",22:"reverb",23:"delay",24:"drive",25:"volume"};
-    if(map[d1])setKnob(map[d1],d2/127);
-    else if(d1>=40&&d1<=44){const i=d1-40;if(S.cable[i]!==(d2>=64))cableToggle(i);}}}
+  const noteOn = cmd===0x90 && d2>0;
+  const noteOff = cmd===0x80 || (cmd===0x90 && d2===0);
+  // buttons -> move the root. Colour-stable notes: 60 blue, 62 red, 64 yellow, 66 black.
+  const BTN={60:-2,62:2,64:-1,66:1};        // blue -tone, red +tone, yellow -semitone, black +semitone
+  if(noteOn && d1 in BTN){ if(!S.running)power(true); setRoot(S.root+BTN[d1]); return; }
+  // switches -> toggle the five effects (switch up = on, down = off). Notes 72,74,...
+  if((noteOn||noteOff) && d1>=72){ const i=(d1-72)>>1;
+    if(i>=0 && i<6 && S.cable[i]!==noteOn) cableToggle(i);
+    if(noteOn && !S.running) power(true); return; }
+  // pots -> knobs on CC20..25
+  if(cmd===0xB0){const map={20:"cutoff",21:"bpm",22:"reverb",23:"delay",24:"drive",25:"volume"};
+    if(map[d1])setKnob(map[d1],d2/127);}}
+
+// ---- send the current patch to Deckard-lite --------------------------
+const DECKARD_KEY="boombox.synthPatches";
+const WAVE_SHORT={sawtooth:"Saw",square:"Square",triangle:"Tri",sine:"Sine"};
+document.getElementById("todeckard").onclick=()=>{
+  const cents=S.detune*18;                       // synth stores detune as a spread; convert to a ratio
+  const patch={ name:(WAVE_SHORT[S.wave]||"Synth")+" patch", wave:S.wave, note:S.root,
+    cutoff:S.cutoff, reso:S.reso, release:S.release, detune:Math.pow(2,cents/1200)-1 };
+  let list=[]; try{ list=JSON.parse(localStorage.getItem(DECKARD_KEY)||"[]"); }catch(e){}
+  if(!Array.isArray(list)) list=[];
+  list.push(patch); localStorage.setItem(DECKARD_KEY, JSON.stringify(list));
+  const b=document.getElementById("todeckard"); b.textContent="\u2713 SENT"; setTimeout(()=>b.innerHTML="&rarr; DECKARD",1400);
+};
 </script>
 </body>
 </html>

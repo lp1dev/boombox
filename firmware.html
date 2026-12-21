@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <title>Boombox updater</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="firmware.js"></script>
 <style>
 :root{--bg:#f4f5f7;--card:#ffffff;--ink:#1f2430;--soft:#6b7280;--line:#e5e7eb;--accent:#ff5a2b;--accent-ink:#ffffff;--ok:#1a8a5a;--okbg:#e7f6ee;--bad:#c2341d;--badbg:#fbeae7;}
 @media (prefers-color-scheme:dark){:root{--bg:#15171c;--card:#1d2027;--ink:#eceef2;--soft:#9aa1ad;--line:#2c313a;--accent:#ff7a52;--accent-ink:#15171c;--ok:#5fd39a;--okbg:#14301f;--bad:#f0907c;--badbg:#331712;}}
@@ -48,6 +47,9 @@ details p{margin:10px 0 0;}
     <li>Press the button below and pick "Boombox" from the little list that appears.</li>
   </ol>
 
+  <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft);margin:0 0 12px;">
+    <input type="checkbox" id="force"> Force (reinstall the same version or allow a downgrade)
+  </label>
   <button class="go" id="go">Update my Boombox</button>
   <div class="status" id="status"></div>
   <div class="bar" id="bar"><span id="fill"></span></div>
@@ -63,9 +65,17 @@ details p{margin:10px 0 0;}
 
 <script>
 const $ = id => document.getElementById(id);
-const fw = window.BOOMBOX_FIRMWARE;
-if (fw && fw.version) $('ver').textContent = 'v' + fw.version;
+const MANIFEST_URL = 'firmware/manifest.json';
+const VERSION_FILE = 'fw_version.txt';     // stored on the box: {"build":N,"version":"x"}
+let manifest = null;
+
 if (!('serial' in navigator)) { $('banner').style.display = 'block'; $('go').disabled = true; }
+
+// load the manifest so we can show the version and know what to install
+fetch(MANIFEST_URL, { cache: 'no-store' })
+  .then(r => r.ok ? r.json() : Promise.reject())
+  .then(m => { manifest = m; $('ver').textContent = 'v' + m.version + ' (build ' + m.build + ')'; })
+  .catch(() => { $('ver').textContent = 'no firmware found'; });
 
 let port, reader, writer, rxbuf = '';
 const dec = new TextDecoder();
@@ -109,6 +119,28 @@ async function exec(code){
   const err = (after.split('\x04')[1] || '').trim();
   if (err) throw new Error(err);
 }
+async function execRead(code){           // like exec, but returns the printed stdout
+  rxbuf = '';
+  await send(code);
+  await send('\x04');
+  const res = await readUntil('\x04>', 15000);
+  const after = res.slice(res.indexOf('OK') + 2);
+  const parts = after.split('\x04');
+  if ((parts[1] || '').trim()) throw new Error(parts[1].trim());
+  return parts[0];
+}
+async function readBoxVersion(){
+  const out = await execRead(
+    "try:\n print(open(" + JSON.stringify(VERSION_FILE) + ").read())\nexcept Exception:\n print('')\n");
+  const t = out.trim();
+  if (!t) return { build: 0, version: 'none' };
+  try { const v = JSON.parse(t); return { build: +v.build || 0, version: v.version || '?' }; }
+  catch(_) { return { build: 0, version: 'unknown' }; }
+}
+async function writeBoxVersion(build, version){
+  const payload = JSON.stringify({ build: build, version: version });
+  await exec("f=open(" + JSON.stringify(VERSION_FILE) + ",'w');f.write(" + JSON.stringify(payload) + ");f.close()");
+}
 function toB64(bytes){
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
@@ -126,12 +158,21 @@ async function writeFile(name, content){
 
 async function run(){
   hideMsg();
-  if (!fw || !fw.files || !Object.keys(fw.files).length){
-    showMsg('bad', "No firmware is bundled with this page yet. Nothing to install.");
+  if (!manifest || !manifest.files || !manifest.files.length){
+    showMsg('bad', "Couldn't load the firmware list. If you opened this page from a file, serve it over http instead (the files won't load from file://).");
     return;
   }
   $('go').disabled = true;
   try {
+    // fetch every file BEFORE touching the box, so a failed download aborts cleanly
+    setStatus('Downloading firmware ' + manifest.version + '...');
+    const contents = {};
+    for (const name of manifest.files){
+      const r = await fetch('firmware/' + name, { cache: 'no-store' });
+      if (!r.ok) throw new Error('fetch ' + name);
+      contents[name] = await r.text();
+    }
+
     setStatus('Waiting for you to choose the Boombox...');
     port = await navigator.serial.requestPort();
     await port.open({ baudRate: 115200 });
@@ -141,13 +182,27 @@ async function run(){
     setStatus('Connecting to the Boombox...');
     await enterRaw();
 
-    const names = Object.keys(fw.files);
+    // version guard: refuse same-build or downgrade unless forced
+    const box = await readBoxVersion();
+    const force = $('force').checked;
+    if (box.build === manifest.build && !force){
+      showMsg('bad', "The box already has build " + box.build + " (v" + box.version + "). Tick Force to reinstall it.");
+      return;
+    }
+    if (manifest.build < box.build && !force){
+      showMsg('bad', "This page is build " + manifest.build + " but the box has a newer build " + box.build +
+                     " (v" + box.version + "). Tick Force to downgrade on purpose.");
+      return;
+    }
+
+    const names = manifest.files;
     for (let i = 0; i < names.length; i++){
-      setStatus('Sending update (' + (i+1) + ' of ' + names.length + ')...');
+      setStatus('Installing (' + (i+1) + ' of ' + names.length + '): ' + names[i]);
       progress(i / names.length);
-      await writeFile(names[i], fw.files[names[i]]);
+      await writeFile(names[i], contents[names[i]]);
       progress((i+1) / names.length);
     }
+    await writeBoxVersion(manifest.build, manifest.version);
 
     setStatus('Restarting the Boombox...');
     await send('\x02');
@@ -156,10 +211,12 @@ async function run(){
 
     setStatus('');
     progress(1);
-    showMsg('ok', "Done. Your Boombox is updated" + (fw.version ? " to v" + fw.version : "") + " and restarting. You can unplug it.");
+    showMsg('ok', "Done. Your Boombox is on v" + manifest.version + " (build " + manifest.build + ") and restarting. You can unplug it.");
   } catch (e){
     setStatus('');
-    if (String(e.message).includes('No port selected') || e.name === 'NotFoundError'){
+    if (String(e.message).startsWith('fetch ')){
+      showMsg('bad', "Couldn't download the firmware files. Serve this page and the firmware/ folder together over http.");
+    } else if (String(e.message).includes('No port selected') || e.name === 'NotFoundError'){
       showMsg('bad', "No Boombox was chosen. Press the button again and pick it from the list.");
     } else if (String(e.message).includes('timeout')){
       showMsg('bad', "Couldn't talk to the Boombox. Check it's on and set to Game mode, then unplug, replug, and try again.");
