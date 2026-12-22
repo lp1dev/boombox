@@ -7,7 +7,8 @@
 <style>
 :root{
   --bg:#0c0c0e; --panel:#141417; --line:#26262b; --ink:#f3f1ea; --mut:#8b8b93;
-  --t1:#ff8fab; --t2:#8ee6b8; --t3:#b8a9ff; --t4:#ffc48c; --t5:#8fd3ff; --accent:#ff5a2b;
+  --t1:#ff8fab; --t2:#8ee6b8; --t3:#b8a9ff; --t4:#ffc48c; --t5:#8fd3ff;
+  --t6:#f6c945; --t7:#6ee7d6; --t8:#ff9e6b; --t9:#d7a0ff; --t10:#9ab4ff; --accent:#ff5a2b;
 }
 *{box-sizing:border-box;}
 body{margin:0;background:var(--bg);color:var(--ink);
@@ -81,86 +82,88 @@ a{color:inherit;}
 <script>
 // ---- tracks: name, kind, colour, default pattern ----------------------
 const TRACKS = [
-  {name:"Kick",  kind:"kick",  c:"--t1", note:0,  pat:[1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0]},
-  {name:"Snare", kind:"snare", c:"--t2", note:0,  pat:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0]},
-  {name:"Hat",   kind:"hat",   c:"--t3", note:0,  pat:[1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,1]},
-  {name:"Bass",  kind:"bass",  c:"--t4", note:41, pat:[1,0,0,1, 0,0,1,0, 1,0,0,1, 0,1,0,0]},
-  {name:"Lead",  kind:"lead",  c:"--t5", note:65, pat:[1,0,0,0, 0,0,1,0, 0,0,1,0, 0,1,0,0]},
+  {name:"Kick",    kind:"kick",   c:"--t1",  note:0,  pat:[1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0]},
+  {name:"Snare",   kind:"snare",  c:"--t2",  note:0,  pat:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0]},
+  {name:"Clap",    kind:"clap",   c:"--t6",  note:0,  pat:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,1,0]},
+  {name:"Hat",     kind:"hat",    c:"--t3",  note:0,  pat:[1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,1]},
+  {name:"Open Hat",kind:"openhat",c:"--t7",  note:0,  pat:[0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0]},
+  {name:"Tom",     kind:"tom",    c:"--t8",  note:45, pat:[0,0,0,0, 0,0,0,0, 0,0,0,1, 0,1,0,0]},
+  {name:"Bass",    kind:"bass",   c:"--t4",  note:41, pat:[1,0,0,1, 0,0,1,0, 1,0,0,1, 0,1,0,0]},
+  {name:"Pluck",   kind:"pluck",  c:"--t9",  note:60, pat:[0,0,1,0, 0,1,0,0, 0,0,1,0, 0,1,0,1]},
+  {name:"Lead",    kind:"lead",   c:"--t5",  note:65, pat:[1,0,0,0, 0,0,1,0, 0,0,1,0, 0,1,0,0]},
+  {name:"Pad",     kind:"pad",    c:"--t10", note:53, pat:[1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0]},
 ];
-const KIND_LABEL = {kick:"drum",snare:"drum",hat:"drum",bass:"synth",lead:"synth"};
+const KIND_LABEL = {kick:"drum",snare:"drum",clap:"drum",hat:"hat",openhat:"hat",tom:"drum",bass:"bass",pluck:"synth",lead:"synth",pad:"pad"};
 
-let focus = 3;                       // which lane the dials edit
-const FX = ["Reverb","Filter","Drive","Delay","Gate","Level"];
-const fxDefault = ()=>({Reverb:0.18, Filter:0.82, Drive:0.0, Delay:0.12, Gate:0.0, Level:0.8});
+let focus = 6;
+const FX = ["Drive","Crush","Filter","Chorus","Delay","Reverb","Gate","Level"];
+const fxDefault = ()=>({Drive:0.0, Crush:0.0, Filter:0.78, Chorus:0.0, Delay:0.12, Reverb:0.16, Gate:0.0, Level:0.8});
 let trackFx = TRACKS.map(fxDefault);   // EACH lane keeps its own effect set, in memory
 
-// ---- audio graph: one full effect chain PER TRACK ---------------------
-let ctx=null, master, noiseBuf, gateLFO=null;
-let trackGain=[], node=[];             // node[i] = that track's effect nodes
-
+// ---- audio graph: a full effect chain PER TRACK ----------------------
+let ctx=null, master, noiseBuf, impulse, gateLFO=null, chorusLFO=null;
+let trackGain=[], node=[];
 function buildAudio(){
   ctx = new (window.AudioContext||window.webkitAudioContext)();
-  master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
-  gateLFO = ctx.createOscillator(); gateLFO.type="square"; gateLFO.frequency.value = 8; gateLFO.start();
-  noiseBuf = makeNoise();
+  master = ctx.createGain(); master.gain.value = 0.82; master.connect(ctx.destination);
+  gateLFO = ctx.createOscillator(); gateLFO.type="square"; gateLFO.frequency.value=8; gateLFO.start();
+  chorusLFO = ctx.createOscillator(); chorusLFO.type="sine"; chorusLFO.frequency.value=0.8; chorusLFO.start();
+  noiseBuf = makeNoise(); impulse = makeImpulse(2.6, 2.6);
   trackGain=[]; node=[];
   for(let i=0;i<TRACKS.length;i++) buildTrackChain(i);
 }
 function buildTrackChain(i){
-  const tin=ctx.createGain();                       // voices land here (this is Level)
-  const shaper=ctx.createWaveShaper();
-  const filter=ctx.createBiquadFilter(); filter.type="lowpass";
+  const tin=ctx.createGain();
+  const shaper=ctx.createWaveShaper(); shaper.oversample="2x";
+  const crush=ctx.createWaveShaper();
+  const filter=ctx.createBiquadFilter(); filter.type="lowpass"; filter.Q.value=0.8;
+  const chDelay=ctx.createDelay(0.05); chDelay.delayTime.value=0.023;
+  const chDepth=ctx.createGain(); chDepth.gain.value=0.004; chorusLFO.connect(chDepth); chDepth.connect(chDelay.delayTime);
+  const chDry=ctx.createGain(), chWet=ctx.createGain(), chSum=ctx.createGain();
   const dry=ctx.createGain();
-  const delay=ctx.createDelay(1.0); delay.delayTime.value=0.26;
-  const fb=ctx.createGain(); fb.gain.value=0.34;
+  const delay=ctx.createDelay(1.0); delay.delayTime.value=0.27;
+  const fb=ctx.createGain(); fb.gain.value=0.33;
   const wet=ctx.createGain();
-  const rev=ctx.createConvolver(); rev.buffer=makeImpulse(2.0,2.6);
+  const rev=ctx.createConvolver(); rev.buffer=impulse;
   const revWet=ctx.createGain();
   const sum=ctx.createGain();
   const gate=ctx.createGain();
-  const gateDepth=ctx.createGain(); gateDepth.gain.value=0;
-  gateLFO.connect(gateDepth); gateDepth.connect(gate.gain);
-  tin.connect(shaper); shaper.connect(filter);
-  filter.connect(dry); dry.connect(sum);
-  filter.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(sum);
-  filter.connect(rev); rev.connect(revWet); revWet.connect(sum);
+  const gateDepth=ctx.createGain(); gateDepth.gain.value=0; gateLFO.connect(gateDepth); gateDepth.connect(gate.gain);
+  tin.connect(shaper); shaper.connect(crush); crush.connect(filter);
+  filter.connect(chDry); filter.connect(chDelay); chDelay.connect(chWet);
+  chDry.connect(chSum); chWet.connect(chSum);
+  chSum.connect(dry); dry.connect(sum);
+  chSum.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(sum);
+  chSum.connect(rev); rev.connect(revWet); revWet.connect(sum);
   sum.connect(gate); gate.connect(master);
-  node[i]={tin,shaper,filter,dry,delay,fb,wet,rev,revWet,sum,gate,gateDepth};
+  node[i]={tin,shaper,crush,filter,chDry,chWet,delay,wet,revWet,gate,gateDepth};
   trackGain[i]=tin;
   for(const name of FX) applyFx(i,name);
 }
-function driveCurve(v){const k=v*100,n=256,c=new Float32Array(n);
-  for(let i=0;i<n;i++){const x=i*2/n-1;c[i]=(1+k)*x/(1+k*Math.abs(x));}return c;}
+function driveCurve(v){ const n=512,c=new Float32Array(n),k=v*v*90;
+  for(let i=0;i<n;i++){const x=i*2/n-1; c[i]=(1+k)*x/(1+k*Math.abs(x));} return c; }
+function crushCurve(v){ const n=1024,c=new Float32Array(n),levels=Math.max(2,Math.round(Math.pow(2,1+(1-v)*5)));
+  for(let i=0;i<n;i++){const x=i*2/n-1; c[i]=Math.round(x*levels)/levels;} return c; }
 function applyFx(i,name){
   const nd=node[i]; if(!nd)return; const v=trackFx[i][name];
-  if(name==="Reverb") nd.revWet.gain.value=v;
-  else if(name==="Filter") nd.filter.frequency.value=200*Math.pow(60,v);
-  else if(name==="Drive") nd.shaper.curve=driveCurve(v);
+  if(name==="Drive") nd.shaper.curve=driveCurve(v);
+  else if(name==="Crush") nd.crush.curve=crushCurve(v);
+  else if(name==="Filter") nd.filter.frequency.value=180*Math.pow(72,v);
+  else if(name==="Chorus"){ nd.chWet.gain.value=v*0.85; nd.chDry.gain.value=1; }
   else if(name==="Delay") nd.wet.gain.value=v;
-  else if(name==="Level") nd.tin.gain.value=v;
+  else if(name==="Reverb") nd.revWet.gain.value=v;
   else if(name==="Gate"){ nd.gateDepth.gain.value=v*0.5; nd.gate.gain.value=1-v*0.5; }
+  else if(name==="Level") nd.tin.gain.value=v;
 }
 function makeImpulse(dur, decay){
-  const n = ctx.sampleRate*dur, b = ctx.createBuffer(2,n,ctx.sampleRate);
+  const n=ctx.sampleRate*dur, b=ctx.createBuffer(2,n,ctx.sampleRate);
   for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);
-    for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/n,decay);}
+    for(let i=0;i<n;i++){ d[i]=(Math.random()*2-1)*Math.pow(1-i/n,decay); }}
   return b;
 }
 function makeNoise(){
-  const n=ctx.sampleRate*0.5, b=ctx.createBuffer(1,n,ctx.sampleRate), d=b.getChannelData(0);
+  const n=ctx.sampleRate*1.0, b=ctx.createBuffer(1,n,ctx.sampleRate), d=b.getChannelData(0);
   for(let i=0;i<n;i++) d[i]=Math.random()*2-1; return b;
-}
-function setDrive(v){ // 0..1 -> waveshaper curve
-  const k=v*100, n=256, c=new Float32Array(n);
-  for(let i=0;i<n;i++){const x=i*2/n-1; c[i]=(1+k)*x/(1+k*Math.abs(x));}
-  shaper.curve=c;
-}
-function setFilter(v){ filter.frequency.value = 200*Math.pow(60, v); } // 200Hz..12kHz
-function routeGate(){ // connect the square LFO depth to the focused lane's gate
-  try{ for(let i=0;i<trackGate.length;i++){ try{gateDepth.disconnect(trackGate[i].gain);}catch(e){} trackGate[i].gain.value=1; } }catch(e){}
-  gateDepth.gain.value = fxVal.Gate*0.5;
-  trackGate[focus].gain.value = 1 - fxVal.Gate*0.5;
-  gateDepth.connect(trackGate[focus].gain);
 }
 
 // ---- voices -----------------------------------------------------------
@@ -171,32 +174,63 @@ function env(node, t, a, d, peak){
   node.gain.exponentialRampToValueAtTime(0.0001,t+a+d);
 }
 function trig(i, t){
-  const T=TRACKS[i], out=trackGain[i];
-  if(T.kind==="kick"){
+  const T=TRACKS[i], out=trackGain[i], K=T.kind;
+  if(K==="kick"){
     const o=ctx.createOscillator(), g=ctx.createGain(); o.type="sine";
-    o.frequency.setValueAtTime(150,t); o.frequency.exponentialRampToValueAtTime(48,t+0.12);
-    env(g,t,0.004,0.3,1); o.connect(g).connect(out); o.start(t); o.stop(t+0.4);
-  }else if(T.kind==="snare"){
+    o.frequency.setValueAtTime(185,t); o.frequency.exponentialRampToValueAtTime(44,t+0.11);
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(1.0,t+0.004); g.gain.exponentialRampToValueAtTime(0.0001,t+0.34);
+    o.connect(g).connect(out); o.start(t); o.stop(t+0.42);
+    const cl=ctx.createOscillator(), cg=ctx.createGain(); cl.type="triangle";
+    cl.frequency.setValueAtTime(1300,t); cl.frequency.exponentialRampToValueAtTime(380,t+0.03);
+    cg.gain.setValueAtTime(0.5,t); cg.gain.exponentialRampToValueAtTime(0.0001,t+0.035);
+    cl.connect(cg).connect(out); cl.start(t); cl.stop(t+0.05);
+  }else if(K==="snare"){
     const n=ctx.createBufferSource(); n.buffer=noiseBuf;
-    const bp=ctx.createBiquadFilter(); bp.type="highpass"; bp.frequency.value=1400;
-    const g=ctx.createGain(); env(g,t,0.003,0.18,0.7);
-    n.connect(bp).connect(g).connect(out); n.start(t); n.stop(t+0.22);
-  }else if(T.kind==="hat"){
+    const hp=ctx.createBiquadFilter(); hp.type="highpass"; hp.frequency.value=1300;
+    const ng=ctx.createGain(); env(ng,t,0.002,0.15,0.6);
+    n.connect(hp).connect(ng).connect(out); n.start(t); n.stop(t+0.2);
+    [180,330].forEach(f=>{ const o=ctx.createOscillator(), g=ctx.createGain(); o.type="triangle"; o.frequency.value=f; env(g,t,0.002,0.09,0.22); o.connect(g).connect(out); o.start(t); o.stop(t+0.12); });
+  }else if(K==="clap"){
+    const bp=ctx.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=1500; bp.Q.value=1.1; bp.connect(out);
+    [0,0.011,0.022].forEach(dt=>{ const n=ctx.createBufferSource(); n.buffer=noiseBuf; const g=ctx.createGain();
+      g.gain.setValueAtTime(0.55,t+dt); g.gain.exponentialRampToValueAtTime(0.001,t+dt+0.045); n.connect(g).connect(bp); n.start(t+dt); n.stop(t+dt+0.06); });
+    const nt=ctx.createBufferSource(); nt.buffer=noiseBuf; const tg=ctx.createGain();
+    tg.gain.setValueAtTime(0.35,t+0.03); tg.gain.exponentialRampToValueAtTime(0.001,t+0.2); nt.connect(tg).connect(bp); nt.start(t+0.03); nt.stop(t+0.22);
+  }else if(K==="hat"||K==="openhat"){
+    const dec = K==="openhat" ? 0.28 : 0.045;
     const n=ctx.createBufferSource(); n.buffer=noiseBuf;
-    const hp=ctx.createBiquadFilter(); hp.type="highpass"; hp.frequency.value=7000;
-    const g=ctx.createGain(); env(g,t,0.002,0.05,0.4);
-    n.connect(hp).connect(g).connect(out); n.start(t); n.stop(t+0.08);
-  }else if(T.kind==="bass"){
+    const hp=ctx.createBiquadFilter(); hp.type="highpass"; hp.frequency.value=8000;
+    const bp=ctx.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=11000; bp.Q.value=1.4;
+    const g=ctx.createGain(); env(g,t,0.001,dec,0.3);
+    n.connect(hp).connect(bp).connect(g).connect(out); n.start(t); n.stop(t+dec+0.05);
+    [3200,5300].forEach(f=>{ const o=ctx.createOscillator(); o.type="square"; o.frequency.value=f; o.connect(hp); o.start(t); o.stop(t+dec+0.05); });
+  }else if(K==="tom"){
+    const o=ctx.createOscillator(), g=ctx.createGain(); o.type="sine"; const f=mtof(T.note||45);
+    o.frequency.setValueAtTime(f*2.2,t); o.frequency.exponentialRampToValueAtTime(f,t+0.2);
+    env(g,t,0.003,0.26,0.7); o.connect(g).connect(out); o.start(t); o.stop(t+0.32);
+  }else if(K==="bass"){
+    const o=ctx.createOscillator(), sub=ctx.createOscillator(), lp=ctx.createBiquadFilter(), g=ctx.createGain();
+    o.type="sawtooth"; sub.type="sine"; o.frequency.value=mtof(T.note); sub.frequency.value=mtof(T.note-12);
+    lp.type="lowpass"; lp.Q.value=7; lp.frequency.setValueAtTime(1700,t); lp.frequency.exponentialRampToValueAtTime(320,t+0.17);
+    env(g,t,0.006,0.3,0.85); o.connect(lp); sub.connect(lp); lp.connect(g).connect(out);
+    o.start(t);sub.start(t);o.stop(t+0.34);sub.stop(t+0.34);
+  }else if(K==="pluck"){
     const o=ctx.createOscillator(), lp=ctx.createBiquadFilter(), g=ctx.createGain();
     o.type="sawtooth"; o.frequency.value=mtof(T.note);
-    lp.type="lowpass"; lp.frequency.value=600; lp.Q.value=6;
-    env(g,t,0.006,0.26,0.8); o.connect(lp).connect(g).connect(out); o.start(t); o.stop(t+0.3);
-  }else if(T.kind==="lead"){
-    const o=ctx.createOscillator(), o2=ctx.createOscillator(), g=ctx.createGain();
-    o.type="square"; o2.type="sawtooth"; o.frequency.value=mtof(T.note); o2.frequency.value=mtof(T.note)*1.004;
-    env(g,t,0.005,0.22,0.5); o.connect(g); o2.connect(g); g.connect(out);
-    o.start(t);o2.start(t);o.stop(t+0.28);o2.stop(t+0.28);
-  }else if(T.kind==="synth2"){                     // a patch exported from the analog synth
+    lp.type="lowpass"; lp.Q.value=4; lp.frequency.setValueAtTime(3600,t); lp.frequency.exponentialRampToValueAtTime(500,t+0.09);
+    env(g,t,0.003,0.2,0.5); o.connect(lp).connect(g).connect(out); o.start(t); o.stop(t+0.24);
+  }else if(K==="lead"){
+    const lp=ctx.createBiquadFilter(), g=ctx.createGain(); lp.type="lowpass"; lp.Q.value=3;
+    lp.frequency.setValueAtTime(4200,t); lp.frequency.exponentialRampToValueAtTime(1600,t+0.2);
+    env(g,t,0.005,0.28,0.4); const f=mtof(T.note);
+    [[f,"sawtooth"],[f*1.005,"sawtooth"],[f,"square"]].forEach(pr=>{ const o=ctx.createOscillator(); o.type=pr[1]; o.frequency.value=pr[0]; o.connect(lp); o.start(t); o.stop(t+0.34); });
+    lp.connect(g).connect(out);
+  }else if(K==="pad"){
+    const lp=ctx.createBiquadFilter(), g=ctx.createGain(); lp.type="lowpass"; lp.frequency.value=2000; lp.Q.value=0.6;
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.28,t+0.12); g.gain.setValueAtTime(0.28,t+0.55); g.gain.exponentialRampToValueAtTime(0.0001,t+1.15);
+    [0,4,7,12].forEach(iv=>{ [1,1.006].forEach(dt=>{ const o=ctx.createOscillator(); o.type="sawtooth"; o.frequency.value=mtof(T.note+iv)*dt; o.connect(lp); o.start(t); o.stop(t+1.25); }); });
+    lp.connect(g).connect(out);
+  }else if(K==="synth2"){
     const p=T.patch||{};
     const o=ctx.createOscillator(), o2=ctx.createOscillator(), lp=ctx.createBiquadFilter(), g=ctx.createGain();
     o.type=p.wave||"sawtooth"; o2.type=p.wave||"sawtooth";
@@ -208,7 +242,6 @@ function trig(i, t){
   }
   flash(i);
 }
-
 // ---- sequencer --------------------------------------------------------
 let playing=false, step=0, nextT=0, timer=null;
 const stepDur = () => (60/(+bpmEl.value||112))/4;
@@ -340,7 +373,7 @@ function onMidi(e){
 
 // ---- import patches saved from the analog synth -----------------------
 const IMPORT_KEY="boombox.synthPatches";
-const SYNTH_COLOURS=["--t3","--t5","--t1","--t2","--t4"];
+const SYNTH_COLOURS=["--t9","--t10","--t6","--t7","--t8","--t1","--t2","--t3","--t4","--t5"];
 function addSynthTrack(patch){
   const idx=TRACKS.length;
   TRACKS.push({ name:patch.name||("Synth "+(idx+1)), kind:"synth2",
