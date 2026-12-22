@@ -90,6 +90,12 @@ class Game:
 # ----------------------------------------------------------------- modules
 
 STATE_COLOUR = {1: "BLUE", 2: "RED", 3: "YELLOW"}   # a lit light's blink -> colour
+# Buttons: the colour a blink means depends on the parity of the serial digit
+# sum. Add the digits; even picks the left column, odd the right.
+PARITY_COLOUR = {
+    0: {1: "BLUE", 2: "RED",    3: "YELLOW"},       # sum even
+    1: {1: "RED",  2: "YELLOW", 3: "BLUE"},         # sum odd
+}
 LED_STATES = ("off", "slow", "fast", "solid")       # light value 0..3 -> render
 
 
@@ -132,23 +138,25 @@ class ButtonsModule:
         g = self.g
         n = len(g.leds_desired)
         names = g.io.button_names
+        parity = sum(g.digits) % 2                       # add every serial digit, odd/even
+        cmap = PARITY_COLOUR[parity]                      # chooses the colour column
         pat = [0] * n
         if self.expert:
             for i in range(n):
                 pat[i] = random.randint(1, 3)            # all three lit
             order = sorted(range(n), key=lambda i: (g.digits[i % len(g.digits)], i))
-            colours = [STATE_COLOUR[pat[i]] for i in order]
+            colours = [cmap[pat[i]] for i in order]
             colours.append(COLOURS[g.digits[0] % 4])     # fourth press from the serial
         else:
             lit = random.randint(1, self.n_lit)
             for i in _sample(n, lit):
                 pat[i] = random.randint(1, 3)
-            colours = [STATE_COLOUR[pat[i]] for i in range(n) if pat[i] >= 1]
+            colours = [cmap[pat[i]] for i in range(n) if pat[i] >= 1]
         self.pattern = pat
         self.seq = [names.index(c) if c in names else 0 for c in colours]
         self.ptr = 0
         self.activated = True
-        print("buttons answer:", colours, "pattern", pat)
+        print("buttons answer:", colours, "parity", parity, "pattern", pat)
 
     def _show_pattern(self):
         for i, v in enumerate(self.pattern):
@@ -173,6 +181,8 @@ class ButtonsModule:
                     self.g.pulse(45)
                     if self.ptr >= len(self.seq):
                         ev = "solved"
+                        for k in range(len(self.g.leds_desired)):
+                            self.g.leds_desired[k] = "solid"   # dials + buttons done: lights hold, no more blinking
                 else:
                     self.ptr = 0
                     ev = "strike"
@@ -297,7 +307,7 @@ class DialsModule:
         idxs = list(range(n))
         if random_assign:
             _shuffle(idxs)                               # expert: pots -> random lights
-        self.pairs = []                                  # (led_index, [pot indices])
+        self.pairs = []                                  # per LED: (led_index, [potA, potB])
         for li in range(n_pairs):
             pots = []
             a = 2 * li
@@ -308,11 +318,11 @@ class DialsModule:
             if pots:
                 self.pairs.append((li, pots))
         self.targets = [random.randint(DIAL_TMIN, DIAL_TMAX) for _ in range(n)]
-        self.active = [pr[1][0] for pr in self.pairs]
+        self.cur = 0                                     # LED currently being tuned
+        self.step = 0                                    # 0 = tuning potA (fast), 1 = tuning potB (slow)
         self.solved = False
-        self.start = g.io.pots()
-        self.engaged = [False] * n
-        self._prev = list(self.start)
+        self._prev = g.io.pots()
+        self.moved = [False] * n                         # the active pot must be turned during its own step
         print("dials answer: pairs", self.pairs, "targets", self.targets)
 
     def update(self):
@@ -320,30 +330,41 @@ class DialsModule:
         if p != self._prev:
             self.g.note_touch(self.label)
         for i in range(len(p)):
-            if abs(p[i] - self.start[i]) > DIAL_MOVE:
-                self.engaged[i] = True
-        all_in = True
-        for k, (li, pots) in enumerate(self.pairs):
-            best = -1
-            for i in pots:
-                mv = abs(p[i] - self._prev[i])
-                if mv >= 2 and mv > best:
-                    best = mv
-                    self.active[k] = i
-            a = self.active[k]
-            da = abs(p[a] - self.targets[a])
-            both_in = all(abs(p[i] - self.targets[i]) <= DIAL_TOL for i in pots)
-            engaged = all(self.engaged[i] for i in pots)
-            if both_in and engaged:
-                self.g.leds_desired[li] = "solid"
-            elif da <= DIAL_NEAR:
-                self.g.leds_desired[li] = "slow"
-                all_in = False
-            else:
-                self.g.leds_desired[li] = "fast"
-                all_in = False
+            if abs(p[i] - self._prev[i]) >= 2:
+                self.moved[i] = True
         self._prev = p
-        return "solved" if all_in else None
+
+        # paint the whole row: finished LEDs solid, upcoming LEDs off, the one
+        # in play fast (tuning potA) then slow (tuning potB)
+        for k, (li, pots) in enumerate(self.pairs):
+            if k < self.cur:
+                self.g.leds_desired[li] = "solid"
+            elif k > self.cur:
+                self.g.leds_desired[li] = "off"
+            else:
+                self.g.leds_desired[li] = "fast" if self.step == 0 else "slow"
+
+        # advance the current LED one pot at a time
+        if self.cur < len(self.pairs):
+            li, pots = self.pairs[self.cur]
+            active = pots[self.step] if self.step < len(pots) else pots[-1]
+            in_window = abs(p[active] - self.targets[active]) <= DIAL_TOL
+            if self.moved[active] and in_window:
+                if self.step == 0 and len(pots) > 1:
+                    self.step = 1                        # potA set -> slow blink, now potB
+                    self.g.leds_desired[li] = "slow"
+                    self.moved[pots[1]] = False          # force the player to turn potB
+                else:
+                    self.g.leds_desired[li] = "solid"    # potB set -> LED locks on
+                    self.cur += 1
+                    self.step = 0
+                    if self.cur < len(self.pairs):
+                        self.moved[self.pairs[self.cur][1][0]] = False
+
+        if self.cur >= len(self.pairs):
+            self.solved = True
+            return "solved"
+        return None
 
 
 # name, seconds, lives, dial-lights, cables to cut, max lit buttons, random pots, anchors
@@ -433,7 +454,7 @@ async def win_effect(g):
     io = g.io
     g.effect = True
     n = len(g.leds_desired)
-    io.write_lines("** DEFUSED **", "well played")
+    io.write_lines("** DEFUSED **", "time left %d:%02d" % (g.left // 60, g.left % 60))
     for _ in range(3):                                   # celebratory sweeps
         for i in range(n):
             io.set_leds(1 << i)
@@ -574,9 +595,11 @@ async def play(io, difficulty):
 
     if g.defused:
         await win_effect(g)
+        io.set_leds(0)
+        io.show("Defused! %d:%02d left" % (g.left // 60, g.left % 60), "re-arming...")
     else:
         await boom_effect(g)
-    io.set_leds(0)
-    io.show("Game over", "re-arming...")
-    await asyncio.sleep_ms(1500)
+        io.set_leds(0)
+        io.show("Boom", "re-arming...")
+    await asyncio.sleep_ms(2200)
     # returns to game_mode, which loops back to the difficulty / arming screen

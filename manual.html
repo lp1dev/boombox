@@ -76,9 +76,72 @@ const dialsSvg = `<div class="fig"><svg viewBox="0 0 260 74" style="width:100%;h
 const bombSvg = `<svg viewBox="0 0 200 180" style="width:140px;height:auto;margin:0 auto 18px;display:block" role="img" aria-label="A friendly bomb"><rect x="104" y="40" width="18" height="16" rx="3" fill="#6b5844"/><path d="M118 44 C150 30 150 10 132 8" fill="none" stroke="#6b5844" stroke-width="4" stroke-linecap="round"/><circle cx="131" cy="8" r="7" fill="#f3b63f"/><circle cx="131" cy="8" r="3" fill="#c0492f"/><circle cx="96" cy="112" r="56" fill="#2e2620"/><circle cx="84" cy="108" r="9" fill="#f6eedd"/><circle cx="110" cy="108" r="9" fill="#f6eedd"/><circle cx="86" cy="110" r="4" fill="#2e2620"/><circle cx="112" cy="110" r="4" fill="#2e2620"/><path d="M86 130 Q98 138 110 130" fill="none" stroke="#f6eedd" stroke-width="3" stroke-linecap="round"/></svg>`;
 const bitSvg = `<div class="fig"><svg viewBox="0 0 260 64" style="width:100%;height:auto" role="img" aria-label="Lever weights"><g font-family="monospace" font-size="15" fill="#5a4a3c" text-anchor="middle"><text x="26" y="20">16</text><text x="86" y="20">8</text><text x="146" y="20">4</text><text x="186" y="20">2</text><text x="226" y="20">1</text></g><g stroke="#6b5844" stroke-width="2.5" fill="none" stroke-linecap="round"><line x1="26" y1="54" x2="26" y2="34"/><circle cx="26" cy="30" r="5" fill="#c0492f" stroke="none"/><line x1="86" y1="54" x2="86" y2="60"/><line x1="146" y1="54" x2="146" y2="60"/><line x1="186" y1="54" x2="186" y2="34"/><circle cx="186" cy="30" r="5" fill="#c0492f" stroke="none"/><line x1="226" y1="54" x2="226" y2="34"/><circle cx="226" cy="30" r="5" fill="#c0492f" stroke="none"/></g></svg></div>`;
 
+function v1FaceAccurate(L, c){
+  // v1 box, same 20x12x7.5: 6 pots, 6 switches, and 10 banana jacks (2 rows of 5)
+  // on the otherwise-unused BACK face.
+  const K=13, line="#6b5844", acc="#c0492f";
+  const X=v=>Math.round(v*K*10)/10;
+  let o="";
+  const r=(x,y,w,h,rx,wd,f)=>{o+=`<rect x="${X(x)}" y="${X(y)}" width="${X(w)}" height="${X(h)}" rx="${X(rx||0)}" fill="${f||'none'}" stroke="${line}" stroke-width="${wd||1.4}"/>`;};
+  const ci=(cx,cy,rad,st,f)=>{o+=`<circle cx="${X(cx)}" cy="${X(cy)}" r="${X(rad)}" fill="${f||'none'}" stroke="${st||line}" stroke-width="1.4"/>`;};
+  const tx=(x,y,s,size,anc,fl)=>{o+=`<text x="${X(x)}" y="${X(y)}" font-size="${X(size||0.52)}" text-anchor="${anc||'middle'}" fill="${fl||'#5a4a3c'}" font-family="Georgia,serif">${s}</text>`;};
+  const nd=c.dials||6, nsw=c.switches||6;
+  // TOP face
+  r(0,0,20,12,0.4,1.8);
+  for(let i=0;i<3;i++) ci(1+i*2,3,0.25,acc,acc);
+  tx(3,1.8,L.indicator);
+  r(10,0.4,9.6,4.4,0.2,1.4); r(10.8,1.1,8,3,0.15,1.1);
+  [[11,1],[18.5,1],[11,4.2],[18.5,4.2]].forEach(p=>ci(p[0],p[1],0.12,line));
+  tx(14.8,6.0,L.screen);
+  ci(3,5,0.9,acc); ci(7.5,5,0.9,acc); tx(5.25,5.1,L.buttons);
+  const dx=10-(nd-1)*3.3/2; for(let i=0;i<nd;i++) ci(dx+i*3.3,8.5,0.5,line);
+  tx(10,10.4,L.dials);
+  r(-0.5,6.8,0.5,1.4,0.1,1.4); r(20,6.8,0.5,1.4,0.1,1.4); tx(-1.2,7.6,L.side,0.46);
+  o+=`<rect x="${X(20)}" y="${X(2.4)}" width="${X(0.5)}" height="${X(1.2)}" rx="${X(0.1)}" fill="none" stroke="${acc}" stroke-width="1.4"/>`; tx(21.5,3.1,"USB",0.46,"middle",acc);
+  // FRONT face (switches)
+  const fy=13.2; r(0,fy,20,7.5,0.4,1.8); tx(10,fy-0.35,L.front,0.44);
+  const sx=10-(nsw-1)*3.3/2; for(let i=0;i<nsw;i++){const cx=sx+i*3.3; ci(cx,fy+3.75,0.35,line); o+=`<line x1="${X(cx)}" y1="${X(fy+3.25)}" x2="${X(cx)}" y2="${X(fy+4.25)}" stroke="${line}" stroke-width="1.6"/>`;}
+  tx(10,fy+6.6,L.switches);
+  // BACK face (10 banana jacks, 2 rows x 5, centred)
+  const by=22.9; r(0,by,20,7.5,0.4,1.8); tx(10,by-0.35,L.back,0.44);
+  const jx=10-4*3.3/2; for(let col=0;col<5;col++) for(let row=0;row<2;row++) ci(jx+col*3.3, by+2.8+row*1.9, 0.3, acc);
+  tx(10,by+6.6,L.banana);
+  const vb=`${X(-2)} ${X(-1.4)} ${X(24)} ${X(by+7.5+2.6)}`;
+  return `<div class="fig"><svg data-face="1" viewBox="${vb}" style="width:100%;height:auto" role="img" aria-label="${L.aria}">${o}</svg></div>`;
+}
+function v2FaceAccurate(L){
+  // true-to-scale v2 box: TOP face 20x12 (lights, screen, 2 buttons, 5 pots)
+  // + FRONT face 20x7.5 (5 switches), drawn from the real measurements.
+  const K=14, line="#6b5844", acc="#c0492f";
+  const X=v=>Math.round(v*K*10)/10;
+  let o="";
+  const r=(x,y,w,h,rx,wd,f)=>{o+=`<rect x="${X(x)}" y="${X(y)}" width="${X(w)}" height="${X(h)}" rx="${X(rx||0)}" fill="${f||'none'}" stroke="${line}" stroke-width="${wd||1.4}"/>`;};
+  const c=(cx,cy,rad,st,f)=>{o+=`<circle cx="${X(cx)}" cy="${X(cy)}" r="${X(rad)}" fill="${f||'none'}" stroke="${st||line}" stroke-width="1.4"/>`;};
+  const tx=(x,y,s,size,anc,fl)=>{o+=`<text x="${X(x)}" y="${X(y)}" font-size="${X(size||0.52)}" text-anchor="${anc||'middle'}" fill="${fl||'#5a4a3c'}" font-family="Georgia,serif">${s}</text>`;};
+  r(0,0,20,12,0.4,1.8);
+  for(let i=0;i<3;i++) c(1+i*2,3,0.25,acc,acc);
+  tx(3,1.8,L.indicator);
+  r(10,0.4,9.6,4.4,0.2,1.4); r(10.8,1.1,8,3,0.15,1.1);
+  [[11,1],[18.5,1],[11,4.2],[18.5,4.2]].forEach(p=>c(p[0],p[1],0.12,line));
+  tx(14.8,6.0,L.screen);
+  c(3,5,0.9,acc); c(7.5,5,0.9,acc); tx(5.25,5.1,L.buttons);
+  for(let i=0;i<5;i++) c(3.4+i*3.3,8.5,0.5,line);
+  tx(10,10.4,L.dials);
+  r(-0.5,6.8,0.5,1.4,0.1,1.4); r(20,6.8,0.5,1.4,0.1,1.4); tx(-1.2,7.6,L.side,0.46);
+  o+=`<rect x="${X(20)}" y="${X(2.4)}" width="${X(0.5)}" height="${X(1.2)}" rx="${X(0.1)}" fill="none" stroke="${acc}" stroke-width="1.4"/>`;
+  tx(21.5,3.1,"USB",0.46,"middle",acc);
+  const fy=13.2;
+  r(0,fy,20,7.5,0.4,1.8); tx(10,fy-0.35,L.front,0.44);
+  for(let i=0;i<5;i++){const cx=3.4+i*3.3; c(cx,fy+3.75,0.35,line); o+=`<line x1="${X(cx)}" y1="${X(fy+3.25)}" x2="${X(cx)}" y2="${X(fy+4.25)}" stroke="${line}" stroke-width="1.6"/>`;}
+  tx(10,fy+6.6,L.switches);
+  const vb=`${X(-2)} ${X(-1.4)} ${X(24)} ${X(fy+7.5+2.6)}`;
+  return `<div class="fig"><svg data-face="1" viewBox="${vb}" style="width:100%;height:auto" role="img" aria-label="${L.aria}">${o}</svg></div>`;
+}
 function faceMap(L, c, hc){
   c = c || {cables:5, dials:6, switches:6};
   if (hc === undefined) hc = c.cables > 0;
+  if (!hc) return v2FaceAccurate(L);          // v2 = real-dimension box drawing
+  if (hc) return v1FaceAccurate(L, c);        // v1 = real-dimension box (banana on back)
   const S = "#6b5844";
   let cablesSvg = "";
   if (hc){
@@ -112,8 +175,8 @@ ${cablesSvg}
 </svg></div>`;
 }
 const FACE_LABELS = {
-  en:{cables:"cables", indicator:"lights", screen:"screen", buttons:"buttons", dials:"dials", switches:"switches", side:"side"},
-  fr:{cables:"cables", indicator:"lumieres", screen:"ecran", buttons:"boutons", dials:"cadrans", switches:"interrupteurs", side:"cote"}
+  en:{cables:"cables", indicator:"lights", screen:"screen", buttons:"buttons", dials:"dials", switches:"switches", side:"side", front:"front", back:"back", banana:"cables (banana jacks)"},
+  fr:{cables:"cables", indicator:"lumieres", screen:"ecran", buttons:"boutons", dials:"cadrans", switches:"interrupteurs", side:"cote", front:"avant", back:"arriere", banana:"cables (jacks banane)"}
 };
 function facePage(lang, c){
   const L = Object.assign({}, FACE_LABELS[lang]);
@@ -121,12 +184,12 @@ function facePage(lang, c){
   if (lang === "fr"){
     L.aria = hc ? "Le visage: cables en haut, lumieres et ecran, boutons, cadrans, interrupteurs sur l'avant, un bouton de chaque cote."
                 : "Le visage: lumieres et ecran en haut, boutons, cadrans, interrupteurs sur l'avant, un bouton de chaque cote.";
-    const t = hc ? " Les cables pendent le long du bord superieur." : "";
+    const t = hc ? " Les cables se branchent sur la face arriere." : "";
     return `<h2 class="t">Le visage de la bombe</h2>` + faceMap(L, c, hc) + `<p><span class="dc">A</span>pprenez le visage, pour qu'un mot de votre ami suffise. Les lumieres et l'ecran sont en haut. Sous les lumieres, les boutons colores, deux sur la face et un de chaque cote, quatre en tout: bleu, rouge, jaune, noir. Au milieu courent les cadrans. Les interrupteurs forment une rangee sur l'avant.` + t + `</p>`;
   }
   L.aria = hc ? "The bomb face: cables along the top, lights and screen, coloured buttons, the dials, switches on the front, and a button on each side."
               : "The bomb face: lights and screen at the top, coloured buttons, the dials, switches on the front, and a button on each side.";
-  const t = hc ? " The cables hang along the very top edge." : "";
+  const t = hc ? " The cables plug into the back face." : "";
   return `<h2 class="t">The Face of the Bomb</h2>` + faceMap(L, c, hc) + `<p><span class="dc">L</span>earn the face, so that a word from your friend is enough. The lights and the screen sit at the top. Below the lights are the coloured buttons, two on the face and one on each flank, four in all: blue, red, yellow, black. Across the middle run the dials. The switches make a row on the front.` + t + `</p>`;
 }
 
@@ -312,8 +375,8 @@ function adaptPages(cfg) {
     const CABLE_TITLE = ['<h2 class="t">The Cables', '<h2 class="t">Les cables',
         '<h2 class="t">Never Cut With Your Teeth', '<h2 class="t">Ne coupez jamais avec les dents',
         '<h2 class="t">The Myth of the Lucky Cable', '<h2 class="t">Le mythe du cable chanceux'];
-    const faceEN = " The cables hang along the very top edge.";
-    const faceFR = " Les cables pendent le long du bord superieur.";
+    const faceEN = " The cables plug into the back face.";
+    const faceFR = " Les cables se branchent sur la face arriere.";
     for (const lang of ["en", "fr"]) {
         let pages = PAGES[lang];
         if (cfg.cables === 0) {
