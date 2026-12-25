@@ -104,6 +104,12 @@ a{color:inherit;}
 .gpre{display:flex;gap:6px;flex-wrap:wrap;}
 .gpb{font:inherit;font-size:12px;padding:4px 10px;background:#2a2d34;border:1px solid #6b5844;border-radius:5px;color:#ddd;cursor:pointer;}
 .gpb:hover{background:#3a3d44;}
+.gpb.on{background:#8e7be6;color:#fff;border-color:#8e7be6;}
+.cgrid{display:grid;grid-template-columns:30px repeat(16,1fr);gap:4px;flex:1;min-width:320px;align-items:stretch;}
+.clab{font-size:11px;color:var(--engrave2);display:flex;align-items:center;justify-content:center;font-family:ui-monospace,monospace;}
+.ccell{height:20px;border:1px solid #6b5844;border-radius:4px;background:#2a2d34;cursor:pointer;transition:background .08s;}
+.ccell.on{background:#8e7be6;box-shadow:0 0 6px #8e7be688;}
+.ccell.play{outline:2px solid #ffd36b;outline-offset:-1px;}
 /* keyboard */
 .kbd{margin-top:18px;}
 .keys{position:relative;height:124px;border:1px solid #6b5f42;background:#2a2317;overflow:hidden;touch-action:none;
@@ -177,7 +183,8 @@ const S={running:false,root:48,wave:"sawtooth",detune:0.22,cutoff:0.55,reso:0.22
   reverb:0.2,delay:0.12,drive:0.0,volume:0.6,bpm:110,rate:0.5,mode:"lydian",chord:"root",arp:false,arpPat:"up",
   gate:0.5,arpOct:1,comThresh:0.42,comRatio:0.35,comMakeup:0.5,
   tgOn:false,tgDepth:0.6,tgRate:0.25,tgSteps:[1,1,0,0,1,1,0,0,1,1,0,0,1,1,0,0],
-  tremRate:5.5,tremDepth:0.5,cable:[false,false,false,false,false,false]};
+  tremRate:5.5,tremDepth:0.5,cable:[false,false,false,false,false,false],
+  seqOn:false,prog:[0,null,null,null,5,null,null,null,3,null,null,null,4,null,null,null]};
 
 // ---------- audio ----------
 let ctx=null,master,comp,compGain,tg,trem,tremModDepth,analyser,scopeData,voiceBus,shaper,filter,dry,delay,dfb,dwet,reverb,rwet,chorusWet,phaserWet,ringWet,gateNextT=0;
@@ -258,22 +265,48 @@ function stab(note,t){const v=newVoice(note);const gl=Math.max(0.03,stepDur()*S.
   v.amp.gain.setValueAtTime(0.2,t+gl);v.amp.gain.exponentialRampToValueAtTime(0.0001,t+gl+rel);
   v.o1.stop(t+gl+rel+0.1);v.o2.stop(t+gl+rel+0.1);flashPC(note);}
 
+function degChord(deg){ const sc=MODES[S.mode],L=sc.length;
+  const count=S.chord==="root"?1:S.chord==="7th"?4:3; const out=[];
+  for(let k=0;k<count;k++){const idx=deg+2*k; out.push(S.root+sc[idx%L]+12*Math.floor(idx/L));}
+  return out; }
+function activeChord(){ return (S.seqOn&&curDeg!=null)?degChord(curDeg):voicing(); }
+function firstProgDeg(){ for(let i=0;i<16;i++) if(S.prog[i]!=null) return S.prog[i]; return null; }
+function stepsToNext(col){ for(let k=1;k<=16;k++){ if(S.prog[(col+k)%16]!=null) return k; } return 16; }
+function chordStab(notes,t,gl){ const rel=Math.max(0.03,S.release); const a=Math.min(Math.max(0.004,S.attack),gl*0.5);
+  notes.forEach(n=>{ const v=newVoice(n);
+    v.amp.gain.setValueAtTime(0.0001,t); v.amp.gain.exponentialRampToValueAtTime(0.2,t+a);
+    v.amp.gain.setValueAtTime(0.2,t+gl); v.amp.gain.exponentialRampToValueAtTime(0.0001,t+gl+rel);
+    v.o1.stop(t+gl+rel+0.1); v.o2.stop(t+gl+rel+0.1); });
+  if(notes.length)flashPC(notes[0]); }
+const ROMAN=["I","II","III","IV","V","VI","VII"];
+function chordQual(deg){ if(S.chord==="root")return ""; const n=degChord(deg),third=n[1]-n[0],fifth=(n[2]!=null?n[2]-n[0]:7);
+  return (third<=3&&fifth===6)?"dim":(third>=4&&fifth>=8)?"aug":third<=3?"min":"maj"; }
+function romanLabel(deg){ const q=chordQual(deg); let r=ROMAN[deg];
+  if(q==="min"||q==="dim")r=r.toLowerCase(); if(q==="dim")r+="\u00b0"; if(q==="aug")r+="+"; return r; }
+function lightCol(col,t){ if(!cellEls.length||!ctx)return; const ms=Math.max(0,(t-ctx.currentTime)*1000);
+  setTimeout(()=>{ for(let r=0;r<7;r++)for(let c=0;c<16;c++) if(cellEls[r]&&cellEls[r][c]) cellEls[r][c].classList.toggle("play",c===col); },ms); }
 function voicing(){const sc=MODES[S.mode];const degs=S.chord==="root"?[0]:S.chord==="7th"?[0,2,4,6]:[0,2,4];
   return degs.map(d=>S.root+sc[d%sc.length]+12*Math.floor(d/sc.length));}
-function applyDrone(){ if(!ctx)return; const want=S.arp?[]:voicing();
+function applyDrone(){ if(!ctx)return; const want=(S.arp||S.seqOn)?[]:voicing();
   Object.keys(held).map(Number).forEach(n=>{if(!want.includes(n))releaseHeld(n);});
   want.forEach(n=>{if(!held[n])startHeld(n);}); showNow();}
-function showNow(){const v=voicing(),names=v.map(n=>NAMES[((n%12)+12)%12]+(Math.floor(n/12)-1)).join("  ");
-  const kind=S.chord==="root"?"":(S.chord==="7th"?MLAB[S.mode]+" 7th":MLAB[S.mode]+" triad");
+function showNow(){const seq=S.seqOn&&curDeg!=null;const v=seq?degChord(curDeg):voicing();
+  const names=v.map(n=>NAMES[((n%12)+12)%12]+(Math.floor(n/12)-1)).join("  ");
+  let kind;
+  if(seq){const q=chordQual(curDeg);kind=romanLabel(curDeg)+(q?" "+q:"")+(S.chord==="7th"?"7":"")+" / "+MLAB[S.mode];}
+  else kind=S.chord==="root"?"":(S.chord==="7th"?MLAB[S.mode]+" 7th":MLAB[S.mode]+" triad");
   document.getElementById("nownotes").textContent=names+(kind?"  ("+kind+")":"")+(S.arp?"  → arp":"");
   const set=new Set(v.map(n=>((n%12)+12)%12));pcEls.forEach((el,pc)=>el.classList.toggle("on",set.has(pc)));
   keyEls.forEach(el=>el.classList.toggle("root",el._note===S.root));}
 
-let step=0,nextT=0,timer=null;
+let step=0,nextT=0,timer=null,seqStep=0,curDeg=null;
 const stepDur=()=>(60/S.bpm)*S.rate;
-function arpNotes(){const base=voicing(),out=[];for(let o=0;o<S.arpOct;o++)base.forEach(n=>out.push(n+12*o));return out;}
+function arpNotes(){const base=activeChord(),out=[];for(let o=0;o<S.arpOct;o++)base.forEach(n=>out.push(n+12*o));return out;}
 function scheduler(){ if(!S.running||!ctx)return;
   while(nextT<ctx.currentTime+0.1){
+    if(S.seqOn){ const col=seqStep%16,d=S.prog[col];
+      if(d!=null){ curDeg=d; if(!S.arp)chordStab(degChord(d),nextT,stepsToNext(col)*stepDur()); showNow(); }
+      lightCol(col,nextT); seqStep++; }
     if(S.arp){const v=arpNotes();if(v.length){let n;
       if(S.arpPat==="random")n=v[Math.floor(Math.random()*v.length)];
       else{const seq=arpSeq(v);n=seq[step%seq.length];} stab(n,nextT);step++;}}
@@ -286,9 +319,9 @@ function arpSeq(v){ if(S.arpPat==="down")return [...v].reverse();
   if(S.arpPat==="converge"){const s=[...v].sort((a,b)=>a-b),res=[];let i=0,j=s.length-1;while(i<=j){res.push(s[i]);if(i!==j)res.push(s[j]);i++;j--;}return res;}
   return v;}
 function power(on){
-  if(on){audio();resumeCtx();S.running=true;step=0;nextT=ctx.currentTime+0.05;gateNextT=ctx.currentTime+0.05;
+  if(on){audio();resumeCtx();S.running=true;step=0;seqStep=0;curDeg=firstProgDeg();nextT=ctx.currentTime+0.05;gateNextT=ctx.currentTime+0.05;
     runBtn.classList.add("on");document.getElementById("ptxt").textContent="ON";timer=setInterval(scheduler,25);applyDrone();}
-  else{S.running=false;clearInterval(timer);Object.keys(held).map(Number).forEach(releaseHeld);
+  else{S.running=false;clearInterval(timer);Object.keys(held).map(Number).forEach(releaseHeld);if(cellEls.length)cellEls.forEach(rw=>rw.forEach(c=>c.classList.remove("play")));
     runBtn.classList.remove("on");document.getElementById("ptxt").textContent="POWER";}}
 
 function drawScope(){const cv=document.getElementById("scope"),g=cv.getContext("2d");
@@ -331,8 +364,8 @@ function opts(label,current,list,cb){const s=el("div","seg");s.append(el("div","
 
 panel(3,"Oscillator",r=>{ r.append(opts("Wave",()=>S.wave,[["sawtooth","SAW"],["square","SQR"],["triangle","TRI"],["sine","SIN"]],v=>{S.wave=v;restart();}));
   r.append(knob("detune","Detune")); });
-panel(5,"Voice",r=>{ r.append(opts("Mode",()=>S.mode,[["lydian","Lyd"],["major","Maj"],["minor","Min"],["dorian","Dor"],["phrygian","Phr"],["mixolydian","Mix"],["locrian","Loc"],["chromatic","Chr"]],v=>{S.mode=v;applyDrone();}));
-  r.append(opts("Chord",()=>S.chord,[["root","Note"],["triad","Triad"],["7th","7th"]],v=>{S.chord=v;applyDrone();})); });
+panel(5,"Voice",r=>{ r.append(opts("Mode",()=>S.mode,[["lydian","Lyd"],["major","Maj"],["minor","Min"],["dorian","Dor"],["phrygian","Phr"],["mixolydian","Mix"],["locrian","Loc"],["chromatic","Chr"]],v=>{S.mode=v;refreshSeqLabels();applyDrone();}));
+  r.append(opts("Chord",()=>S.chord,[["root","Note"],["triad","Triad"],["7th","7th"]],v=>{S.chord=v;refreshSeqLabels();applyDrone();})); });
 panel(4,"Clock",r=>{ const t=el("div","seg");t.append(el("div","sl","Tempo"));
   const tr=el("div","tempo");const dn=el("button","step","-"),rd=el("div","led7"),up=el("button","step","+");bpmReadout=rd;
   rd.textContent=S.bpm;dn.onclick=()=>{S.bpm=Math.max(50,S.bpm-2);syncTempo();};up.onclick=()=>{S.bpm=Math.min(200,S.bpm+2);syncTempo();};
@@ -364,6 +397,30 @@ panel(12,"Trance gate — flip SW4, then draw the shape",r=>{ r.style.flexWrap="
       grid.querySelectorAll(".gstep").forEach((sq,j)=>sq.classList.toggle("on",!!S.tgSteps[j])); };
     pre.append(b); });
   wrap.append(grid,pre); r.append(wrap); });
+let cellEls=[],seqLabEls=[];
+panel(12,"Chord sequencer \u2014 diatonic chords drawn from the current mode",r=>{ r.style.flexWrap="wrap";
+  const tog=el("button","gpb"+(S.seqOn?" on":""),S.seqOn?"ON":"OFF"); tog.style.minWidth="54px";
+  tog.onclick=()=>{ S.seqOn=!S.seqOn; tog.textContent=S.seqOn?"ON":"OFF"; tog.classList.toggle("on",S.seqOn);
+    if(S.seqOn){ curDeg=firstProgDeg(); if(ctx&&S.running)seqStep=0; } else curDeg=null; restart(); showNow(); };
+  const en=el("div","seg"); en.append(el("div","sl","Enable"),tog); r.append(en);
+  const wrap=el("div","gwrap"),grid=el("div","cgrid"); cellEls=[]; seqLabEls=[];
+  for(let deg=0;deg<7;deg++){ const lab=el("div","clab",romanLabel(deg)); seqLabEls[deg]=lab; grid.append(lab); cellEls[deg]=[];
+    for(let c=0;c<16;c++){ const cell=el("div","ccell"+(S.prog[c]===deg?" on":""));
+      cell.onclick=()=>{ S.prog[c]=(S.prog[c]===deg)?null:deg;
+        for(let rr=0;rr<7;rr++)cellEls[rr][c].classList.toggle("on",S.prog[c]===rr);
+        if(!(S.running&&S.seqOn)){curDeg=firstProgDeg();showNow();} };
+      cellEls[deg][c]=cell; grid.append(cell); } }
+  const pre=el("div","gpre");
+  [["I\u2013V\u2013vi\u2013IV",[0,null,null,null,4,null,null,null,5,null,null,null,3,null,null,null]],
+   ["I\u2013vi\u2013IV\u2013V",[0,null,null,null,5,null,null,null,3,null,null,null,4,null,null,null]],
+   ["ii\u2013V\u2013I",[1,null,null,null,null,null,4,null,null,null,0,null,null,null,null,null]],
+   ["vi\u2013IV\u2013I\u2013V",[5,null,null,null,3,null,null,null,0,null,null,null,4,null,null,null]],
+   ["Clear",Array(16).fill(null)]].forEach(p=>{ const b=el("div","gpb",p[0]);
+    b.onclick=()=>{ for(let c=0;c<16;c++)S.prog[c]=p[1][c];
+      for(let rr=0;rr<7;rr++)for(let c=0;c<16;c++)cellEls[rr][c].classList.toggle("on",S.prog[c]===rr);
+      curDeg=firstProgDeg(); showNow(); }; pre.append(b); });
+  wrap.append(grid,pre); r.append(wrap); });
+function refreshSeqLabels(){ seqLabEls.forEach((l,deg)=>{ if(l)l.textContent=romanLabel(deg); }); }
 panel(6,"Compressor",r=>{ r.append(knob("comThresh","Thresh"),knob("comRatio","Ratio"),knob("comMakeup","Makeup")); });
 function cableToggle(i){ S.cable[i]=!S.cable[i]; if(cableEls[i])cableEls[i].classList.toggle("on",S.cable[i]);
   if(i===0)effChorus();else if(i===1)effPhaser();else if(i===2)effRing();
