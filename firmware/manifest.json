@@ -1,7 +1,7 @@
 {
-  "version": "0.6.0",
-  "build": 8,
-  "date": "2026-12-21",
-  "notes": "Manual expanded to ~35 pages (worked examples for each module plus lore and field notes). Mobile: fullscreen reader so only the page scrolls (no double-scroll), and larger next/previous buttons. v2 stays fully cable-free.",
+  "version": "0.7.0",
+  "build": 9,
+  "date": "2026-12-25",
+  "notes": "Manual replaced with the current 44-page edition: real solving pages scattered among obscure flavour and decoy pages (compliance notices, hazard pictograms, diagnostic codes, conditions of use), no worked examples. v1/v2 auto-detected from the box config. Game and MIDI code unchanged from build 8.",
   "files": ["main.py","hardware.py","game_mode.py","game_logic.py","midi_mode.py","test_mode.py","i2c_lcd.py","LCD_API.py","manual.html"]
 }

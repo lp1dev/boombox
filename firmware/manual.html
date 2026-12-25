@@ -76,9 +76,72 @@ const dialsSvg = `<div class="fig"><svg viewBox="0 0 260 74" style="width:100%;h
 const bombSvg = `<svg viewBox="0 0 200 180" style="width:140px;height:auto;margin:0 auto 18px;display:block" role="img" aria-label="A friendly bomb"><rect x="104" y="40" width="18" height="16" rx="3" fill="#6b5844"/><path d="M118 44 C150 30 150 10 132 8" fill="none" stroke="#6b5844" stroke-width="4" stroke-linecap="round"/><circle cx="131" cy="8" r="7" fill="#f3b63f"/><circle cx="131" cy="8" r="3" fill="#c0492f"/><circle cx="96" cy="112" r="56" fill="#2e2620"/><circle cx="84" cy="108" r="9" fill="#f6eedd"/><circle cx="110" cy="108" r="9" fill="#f6eedd"/><circle cx="86" cy="110" r="4" fill="#2e2620"/><circle cx="112" cy="110" r="4" fill="#2e2620"/><path d="M86 130 Q98 138 110 130" fill="none" stroke="#f6eedd" stroke-width="3" stroke-linecap="round"/></svg>`;
 const bitSvg = `<div class="fig"><svg viewBox="0 0 260 64" style="width:100%;height:auto" role="img" aria-label="Lever weights"><g font-family="monospace" font-size="15" fill="#5a4a3c" text-anchor="middle"><text x="26" y="20">16</text><text x="86" y="20">8</text><text x="146" y="20">4</text><text x="186" y="20">2</text><text x="226" y="20">1</text></g><g stroke="#6b5844" stroke-width="2.5" fill="none" stroke-linecap="round"><line x1="26" y1="54" x2="26" y2="34"/><circle cx="26" cy="30" r="5" fill="#c0492f" stroke="none"/><line x1="86" y1="54" x2="86" y2="60"/><line x1="146" y1="54" x2="146" y2="60"/><line x1="186" y1="54" x2="186" y2="34"/><circle cx="186" cy="30" r="5" fill="#c0492f" stroke="none"/><line x1="226" y1="54" x2="226" y2="34"/><circle cx="226" cy="30" r="5" fill="#c0492f" stroke="none"/></g></svg></div>`;
 
+function v1FaceAccurate(L, c){
+  // v1 box, same 20x12x7.5: 6 pots, 6 switches, and 10 banana jacks (2 rows of 5)
+  // on the otherwise-unused BACK face.
+  const K=13, line="#6b5844", acc="#c0492f";
+  const X=v=>Math.round(v*K*10)/10;
+  let o="";
+  const r=(x,y,w,h,rx,wd,f)=>{o+=`<rect x="${X(x)}" y="${X(y)}" width="${X(w)}" height="${X(h)}" rx="${X(rx||0)}" fill="${f||'none'}" stroke="${line}" stroke-width="${wd||1.4}"/>`;};
+  const ci=(cx,cy,rad,st,f)=>{o+=`<circle cx="${X(cx)}" cy="${X(cy)}" r="${X(rad)}" fill="${f||'none'}" stroke="${st||line}" stroke-width="1.4"/>`;};
+  const tx=(x,y,s,size,anc,fl)=>{o+=`<text x="${X(x)}" y="${X(y)}" font-size="${X(size||0.52)}" text-anchor="${anc||'middle'}" fill="${fl||'#5a4a3c'}" font-family="Georgia,serif">${s}</text>`;};
+  const nd=c.dials||6, nsw=c.switches||6;
+  // TOP face
+  r(0,0,20,12,0.4,1.8);
+  for(let i=0;i<3;i++) ci(1+i*2,3,0.25,acc,acc);
+  tx(3,1.8,L.indicator);
+  r(10,0.4,9.6,4.4,0.2,1.4); r(10.8,1.1,8,3,0.15,1.1);
+  [[11,1],[18.5,1],[11,4.2],[18.5,4.2]].forEach(p=>ci(p[0],p[1],0.12,line));
+  tx(14.8,6.0,L.screen);
+  ci(3,5,0.9,acc); ci(7.5,5,0.9,acc); tx(5.25,5.1,L.buttons);
+  const dx=10-(nd-1)*3.3/2; for(let i=0;i<nd;i++) ci(dx+i*3.3,8.5,0.5,line);
+  tx(10,10.4,L.dials);
+  r(-0.5,6.8,0.5,1.4,0.1,1.4); r(20,6.8,0.5,1.4,0.1,1.4); tx(-1.2,7.6,L.side,0.46);
+  o+=`<rect x="${X(20)}" y="${X(2.4)}" width="${X(0.5)}" height="${X(1.2)}" rx="${X(0.1)}" fill="none" stroke="${acc}" stroke-width="1.4"/>`; tx(21.5,3.1,"USB",0.46,"middle",acc);
+  // FRONT face (switches)
+  const fy=13.2; r(0,fy,20,7.5,0.4,1.8); tx(10,fy-0.35,L.front,0.44);
+  const sx=10-(nsw-1)*3.3/2; for(let i=0;i<nsw;i++){const cx=sx+i*3.3; ci(cx,fy+3.75,0.35,line); o+=`<line x1="${X(cx)}" y1="${X(fy+3.25)}" x2="${X(cx)}" y2="${X(fy+4.25)}" stroke="${line}" stroke-width="1.6"/>`;}
+  tx(10,fy+6.6,L.switches);
+  // BACK face (10 banana jacks, 2 rows x 5, centred)
+  const by=22.9; r(0,by,20,7.5,0.4,1.8); tx(10,by-0.35,L.back,0.44);
+  const jx=10-4*3.3/2; for(let col=0;col<5;col++) for(let row=0;row<2;row++) ci(jx+col*3.3, by+2.8+row*1.9, 0.3, acc);
+  tx(10,by+6.6,L.banana);
+  const vb=`${X(-2)} ${X(-1.4)} ${X(24)} ${X(by+7.5+2.6)}`;
+  return `<div class="fig"><svg data-face="1" viewBox="${vb}" style="width:100%;height:auto" role="img" aria-label="${L.aria}">${o}</svg></div>`;
+}
+function v2FaceAccurate(L){
+  // true-to-scale v2 box: TOP face 20x12 (lights, screen, 2 buttons, 5 pots)
+  // + FRONT face 20x7.5 (5 switches), drawn from the real measurements.
+  const K=14, line="#6b5844", acc="#c0492f";
+  const X=v=>Math.round(v*K*10)/10;
+  let o="";
+  const r=(x,y,w,h,rx,wd,f)=>{o+=`<rect x="${X(x)}" y="${X(y)}" width="${X(w)}" height="${X(h)}" rx="${X(rx||0)}" fill="${f||'none'}" stroke="${line}" stroke-width="${wd||1.4}"/>`;};
+  const c=(cx,cy,rad,st,f)=>{o+=`<circle cx="${X(cx)}" cy="${X(cy)}" r="${X(rad)}" fill="${f||'none'}" stroke="${st||line}" stroke-width="1.4"/>`;};
+  const tx=(x,y,s,size,anc,fl)=>{o+=`<text x="${X(x)}" y="${X(y)}" font-size="${X(size||0.52)}" text-anchor="${anc||'middle'}" fill="${fl||'#5a4a3c'}" font-family="Georgia,serif">${s}</text>`;};
+  r(0,0,20,12,0.4,1.8);
+  for(let i=0;i<3;i++) c(1+i*2,3,0.25,acc,acc);
+  tx(3,1.8,L.indicator);
+  r(10,0.4,9.6,4.4,0.2,1.4); r(10.8,1.1,8,3,0.15,1.1);
+  [[11,1],[18.5,1],[11,4.2],[18.5,4.2]].forEach(p=>c(p[0],p[1],0.12,line));
+  tx(14.8,6.0,L.screen);
+  c(3,5,0.9,acc); c(7.5,5,0.9,acc); tx(5.25,5.1,L.buttons);
+  for(let i=0;i<5;i++) c(3.4+i*3.3,8.5,0.5,line);
+  tx(10,10.4,L.dials);
+  r(-0.5,6.8,0.5,1.4,0.1,1.4); r(20,6.8,0.5,1.4,0.1,1.4); tx(-1.2,7.6,L.side,0.46);
+  o+=`<rect x="${X(20)}" y="${X(2.4)}" width="${X(0.5)}" height="${X(1.2)}" rx="${X(0.1)}" fill="none" stroke="${acc}" stroke-width="1.4"/>`;
+  tx(21.5,3.1,"USB",0.46,"middle",acc);
+  const fy=13.2;
+  r(0,fy,20,7.5,0.4,1.8); tx(10,fy-0.35,L.front,0.44);
+  for(let i=0;i<5;i++){const cx=3.4+i*3.3; c(cx,fy+3.75,0.35,line); o+=`<line x1="${X(cx)}" y1="${X(fy+3.25)}" x2="${X(cx)}" y2="${X(fy+4.25)}" stroke="${line}" stroke-width="1.6"/>`;}
+  tx(10,fy+6.6,L.switches);
+  const vb=`${X(-2)} ${X(-1.4)} ${X(24)} ${X(fy+7.5+2.6)}`;
+  return `<div class="fig"><svg data-face="1" viewBox="${vb}" style="width:100%;height:auto" role="img" aria-label="${L.aria}">${o}</svg></div>`;
+}
 function faceMap(L, c, hc){
   c = c || {cables:5, dials:6, switches:6};
   if (hc === undefined) hc = c.cables > 0;
+  if (!hc) return v2FaceAccurate(L);          // v2 = real-dimension box drawing
+  if (hc) return v1FaceAccurate(L, c);        // v1 = real-dimension box (banana on back)
   const S = "#6b5844";
   let cablesSvg = "";
   if (hc){
@@ -112,8 +175,8 @@ ${cablesSvg}
 </svg></div>`;
 }
 const FACE_LABELS = {
-  en:{cables:"cables", indicator:"lights", screen:"screen", buttons:"buttons", dials:"dials", switches:"switches", side:"side"},
-  fr:{cables:"cables", indicator:"lumieres", screen:"ecran", buttons:"boutons", dials:"cadrans", switches:"interrupteurs", side:"cote"}
+  en:{cables:"cables", indicator:"lights", screen:"screen", buttons:"buttons", dials:"dials", switches:"switches", side:"side", front:"front", back:"back", banana:"cables (banana jacks)"},
+  fr:{cables:"cables", indicator:"lumieres", screen:"ecran", buttons:"boutons", dials:"cadrans", switches:"interrupteurs", side:"cote", front:"avant", back:"arriere", banana:"cables (jacks banane)"}
 };
 function facePage(lang, c){
   const L = Object.assign({}, FACE_LABELS[lang]);
@@ -121,12 +184,12 @@ function facePage(lang, c){
   if (lang === "fr"){
     L.aria = hc ? "Le visage: cables en haut, lumieres et ecran, boutons, cadrans, interrupteurs sur l'avant, un bouton de chaque cote."
                 : "Le visage: lumieres et ecran en haut, boutons, cadrans, interrupteurs sur l'avant, un bouton de chaque cote.";
-    const t = hc ? " Les cables pendent le long du bord superieur." : "";
+    const t = hc ? " Les cables se branchent sur la face arriere." : "";
     return `<h2 class="t">Le visage de la bombe</h2>` + faceMap(L, c, hc) + `<p><span class="dc">A</span>pprenez le visage, pour qu'un mot de votre ami suffise. Les lumieres et l'ecran sont en haut. Sous les lumieres, les boutons colores, deux sur la face et un de chaque cote, quatre en tout: bleu, rouge, jaune, noir. Au milieu courent les cadrans. Les interrupteurs forment une rangee sur l'avant.` + t + `</p>`;
   }
   L.aria = hc ? "The bomb face: cables along the top, lights and screen, coloured buttons, the dials, switches on the front, and a button on each side."
               : "The bomb face: lights and screen at the top, coloured buttons, the dials, switches on the front, and a button on each side.";
-  const t = hc ? " The cables hang along the very top edge." : "";
+  const t = hc ? " The cables plug into the back face." : "";
   return `<h2 class="t">The Face of the Bomb</h2>` + faceMap(L, c, hc) + `<p><span class="dc">L</span>earn the face, so that a word from your friend is enough. The lights and the screen sit at the top. Below the lights are the coloured buttons, two on the face and one on each flank, four in all: blue, red, yellow, black. Across the middle run the dials. The switches make a row on the front.` + t + `</p>`;
 }
 
@@ -149,10 +212,6 @@ facePage("en", {cables:5, dials:6, switches:6}),
 `<h2 class="t">The Buttons</h2>${keypadSvg}<p><span class="dc">O</span>nce the dials are done the lights take on a new pattern, each one dark, blinking, or steady. First add up every number in the serial. If that sum is even, read the lights down the even column below; if it is odd, read them down the odd column. Each lit light then names a button by how it burns, and you press them in the lights' own order, left to right. A wrong button is a strike.</p><table class="tbl"><tr><th>How the light burns</th><th>Sum even</th><th>Sum odd</th></tr><tr><td>Dark</td><td>skip it</td><td>skip it</td></tr><tr><td>Blinking slowly</td><td>Blue</td><td>Red</td></tr><tr><td>Blinking fast</td><td>Red</td><td>Yellow</td></tr><tr><td>Burning steady</td><td>Yellow</td><td>Blue</td></tr></table><p class="sub">Expert lights all three and sets their order by the serial's numbers, smallest first, then asks a fourth press: the button the serial's first number names, counting blue, red, yellow, black from nought.</p>`,
 `<h2 class="t">The Switches</h2>${leversSvg}<p><span class="dc">S</span>tart with every switch down. Raise one: if it holds in silence it is an anchor. If the box buzzes, that was no anchor, so lower it and try another. The hunt is free; nothing is lost until every anchor is up.</p><p>With the anchors found, raise the rest in order. Read the serial's last number: odd, and each step moves one switch to the right; even, one to the left, wrapping round the ends. A switch raised out of turn is a strike.</p><table class="tbl"><tr><th>Serial's last number</th><th>Each step</th></tr><tr><td>Odd</td><td>one to the right</td></tr><tr><td>Even</td><td>one to the left</td></tr></table><p class="sub">Easy through Hard hide a single anchor; Expert hides four, all to be found before you raise the rest.</p>`,
 `<h2 class="t">The Cables</h2>${wiresSvg}<p><span class="dc">F</span>ive cables hang along the top: green, yellow, red, blue, black. Each of the serial's numbers names one, counted up from the first cable, wrapping past the fifth back to the first. Cut the cable each number names; if two numbers fall on the same cable, it is cut but once. A wrong cable is a strike.</p><table class="tbl"><tr><th>A number</th><th>Its cable</th></tr><tr><td>1 or 6</td><td>1st, green</td></tr><tr><td>2 or 7</td><td>2nd, yellow</td></tr><tr><td>3 or 8</td><td>3rd, red</td></tr><tr><td>4 or 9</td><td>4th, blue</td></tr><tr><td>5 or 0</td><td>5th, black</td></tr></table><p class="sub">Use the first number on Easy, the first two on Medium, all three on Hard, and on Expert all three and their sum.</p>`,
-`<h2 class="t">A Worked Example: The Dials</h2>${dialsSvg}<p><span class="dc">S</span>uppose the first light blinks fast. You say, "turn the first dial slowly." Your friend does, and at a certain point the blinking eases to a slow pulse. "Stop there." Now the second dial: "turn the next one the same way." It steadies, and the light holds. One light down. On to the next, and never touch a dial that is not yet its turn.</p><p class="sub">If a light will not steady, the dial has slipped past its spot; creep it back the other way.</p>`,
-`<h2 class="t">A Worked Example: The Buttons</h2>${keypadSvg}<p><span class="dc">T</span>ake a serial whose numbers are four, one and six. Their sum is eleven, which is odd, so you read the odd column. The first lit light blinks slowly, and on the odd side that calls for Red. The second burns steady, which on the odd side is Blue. So you press Red, then Blue, in the order the lights sit. Had the sum been even, those same lights would have asked for Blue, then Yellow.</p>`,
-`<h2 class="t">A Worked Example: The Switches</h2>${bitSvg}<p><span class="dc">R</span>aise the switches one at a time until one holds in silence: that is your anchor. Say the serial ends in seven, which is odd, so each step moves one to the right. From the anchor you raise the switch to its right, then the next, wrapping past the end back to the start, until all of them stand. A switch raised out of turn is a strike, so go slowly and count aloud.</p>`,
-`<h2 class="t">A Worked Example: The Cables</h2>${wiresSvg}<p><span class="dc">S</span>ay the serial's numbers are two, two and nine. The first two both name the second cable, yellow, but a cable is cut only once, so yellow falls a single time. The nine names the fourth cable, blue. Two cuts in all, yellow and blue, and the rest left hanging.</p>`,
 `<h2 class="t">On Strikes and the Clock</h2><p><span class="dc">A</span> wrong move anywhere is a strike: the lights flash, the box growls, and a life is gone. The screen shows the lives you have left. Spend them like coins, for when the last is gone the bomb goes off.</p><p>The clock never pauses. As it runs low the box begins to beep, faster the nearer the end, until the final ten seconds race by at three beeps to the second. Let it reach zero and all is lost, the same as a last strike.</p>`,
 `<h2 class="t">On Keeping a Level Voice</h2>${safe2}<p><span class="dc">A</span> raised voice has never once cut the right cable. Your friend cannot see your face, only hear your words, so make them few and plain. Name the colour, name the number, and breathe.</p>`,
 `<h2 class="t">Never Cut With Your Teeth</h2>${safe3}<p><span class="dc">T</span>eeth are for sandwiches. A cable bitten through is a cable pulled at random, and random is the one thing this whole book exists to prevent.</p>`,
@@ -174,6 +233,19 @@ facePage("en", {cables:5, dials:6, switches:6}),
 `<h2 class="t">Field Notes</h2>${safe3}<p><span class="dc">O</span>ne Operator swears she once defused a box with three seconds to spare by naming the colours in song. We cannot recommend the method, but we cannot argue with the result. Find whatever keeps your voice level, and keep doing it.</p>`,
 `<h2 class="t">A Small Glossary</h2><table class="tbl"><tr><th>Word</th><th>What it means</th></tr><tr><td>Serial</td><td>the three letters and three numbers on the screen</td></tr><tr><td>Trial</td><td>the bomb's chosen difficulty</td></tr><tr><td>Anchor</td><td>a switch that holds in silence</td></tr><tr><td>Strike</td><td>a wrong move, and a life spent</td></tr><tr><td>Defused</td><td>every trial solved before the clock</td></tr></table>`,
 `<h2 class="t">A Word on Winning</h2>${safe8}<p><span class="dc">W</span>hen the last trial falls the lights hold steady, the box sings, and the screen shows how much time you had to spare. Note it, and try to better it. Then the bomb clears its throat and arms itself afresh, for an Operator's work is never quite done.</p>`,
+`<h2 class="t">On Patience</h2><p><span class="dc">T</span>he box rewards the slow more often than the quick. A dial turned a hair at a time will find its spot; a dial spun in panic flies straight past it. There is almost always more time than the beeping would have you believe.</p>`,
+`<h2 class="t">The Ticking</h2>${bombSvg}<p><span class="dc">T</span>he beeping is not a threat but a metronome. Let it set your pace, not your panic. Count the gaps between beeps and you will always know, without looking, roughly how much of the clock remains.</p>`,
+`<h2 class="t">On Doubt</h2>${safe1}<p><span class="dc">W</span>hen two readings of the serial disagree, read it a third time before you cut. A moment spent checking has never lost a box; a guess made in haste has lost a great many.</p>`,
+`<h2 class="t">On Reading Numbers Aloud</h2>${safe7}<p><span class="dc">S</span>ay each number of the serial one at a time, and plainly: "four, seven, two," never "four hundred and seventy-two." The rules read the numbers singly, and so should you, lest a tidy total hide the figures that matter.</p>`,
+`<h2 class="t">The Colour-Blind Operator</h2>${keypadSvg}<p><span class="dc">N</span>ot every Operator sees colour the same. When in doubt, name the buttons by their place as well: blue on the left, red beside it, yellow on the face, black on the far side. A position never lies, even when the light does.</p>`,
+`<h2 class="t">The Operator's Posture</h2>${safe5}<p><span class="dc">S</span>it square to your friend, book flat, both of you still. A hunched Operator mumbles, and a mumble is how the wrong cable gets cut. Sit as though the box were a letter you were reading aloud to a child.</p>`,
+`<h2 class="t">On Lighting</h2><p><span class="dc">R</span>ead in good light. A serial misread in the gloom is a serial wrong from the start, and every rule that follows carries the error forward. If the room is dim, move; the bomb will wait exactly as long either way.</p>`,
+`<h2 class="t">The Quiet After</h2>${safe8}<p><span class="dc">W</span>hen the last light holds and the beeping stops, there is a silence unlike any other. Savour it. Then write down your time, pass the box along, and let the next Operator feel it too.</p>`,
+`<h2 class="t">A Blessing for the Box</h2><p class="verse">May your dials be gentle,<br>your switches be true,<br>your cables be few,<br>and your buttons fewer still.<br>And may the clock, just once,<br>run slow for you.</p>`,
+`<h2 class="t">Notice of Compliance</h2><p class="mono">§ 7.3 ◊ REF BX-440-Ω ‡ class II ‡</p><p><span class="dc">T</span>his apparatus conforms to Directive № 88/§/EEC on the Free Movement of Ticking Goods, Annex ✦, save where it does not. The Operator warrants having read Annex ✦, which does not exist. Non-compliance voids nothing, as there was never anything to void.</p><p class="sub">Retain this page for your records. Do not retain this page.</p>`,
+`<h2 class="t">Hazard Pictograms</h2><table class="tbl"><tr><th>Symbol</th><th>Meaning</th></tr><tr><td class="mono">⚠</td><td>general unease</td></tr><tr><td class="mono">★</td><td>sudden enthusiasm</td></tr><tr><td class="mono">◆</td><td>do not invert the Operator</td></tr><tr><td class="mono">✦</td><td>contains at most one bomb</td></tr><tr><td class="mono">▲</td><td>reserved for future dread</td></tr></table><p class="sub">Pictograms are advisory and, like most advice, ignored.</p>`,
+`<h2 class="t">Diagnostic Codes</h2><p><span class="dc">S</span>hould the screen show a code, consult the table. Should it not, consult the table anyway.</p><table class="tbl"><tr><th>Code</th><th>Meaning</th></tr><tr><td class="mono">E-§§</td><td>the box is thinking</td></tr><tr><td class="mono">0x0B</td><td>the box has thought better of it</td></tr><tr><td class="mono">†404</td><td>serial not found; look harder</td></tr><tr><td class="mono">Ω-1</td><td>everything is fine, probably</td></tr></table>`,
+`<h2 class="t">Conditions of Use</h2><p><span class="dc">B</span>y holding this book the Operator accepts the following: that the box is a box‡; that time passes†; that no refund shall issue on account of detonation¶. The manufacturer accepts no liability for outcomes, incomes, or the weather.</p><p class="sub">‡ or a reasonable facsimile. † citation needed. ¶ see § 7.3, which does not exist.</p>`,
 `<h2 class="t">The Last Page</h2><p><span class="dc">T</span>here is nothing useful on the last page, and everyone looks here first. Go back, Operator; your friend is waiting, and the trial you want is somewhere in the middle, where useful things always hide.</p><p class="sub">Close the book gently. Begin again, slowly.</p>`
 ],
 fr: [
@@ -186,10 +258,6 @@ facePage("fr", {cables:5, dials:6, switches:6}),
 `<h2 class="t">Les boutons</h2>${keypadSvg}<p><span class="dc">U</span>ne fois les cadrans faits, les lumieres prennent un nouveau motif, chacune eteinte, clignotante ou fixe. Additionnez d'abord tous les chiffres du numero. Si cette somme est paire, lisez les lumieres dans la colonne paire ci-dessous; si elle est impaire, dans la colonne impaire. Chaque lumiere allumee nomme alors un bouton par sa facon de bruler, et vous les pressez dans l'ordre des lumieres, de gauche a droite. Un mauvais bouton est une faute.</p><table class="tbl"><tr><th>La lumiere</th><th>Somme paire</th><th>Somme impaire</th></tr><tr><td>Eteinte</td><td>passez</td><td>passez</td></tr><tr><td>Clignote lentement</td><td>Bleu</td><td>Rouge</td></tr><tr><td>Clignote vite</td><td>Rouge</td><td>Jaune</td></tr><tr><td>Fixe</td><td>Jaune</td><td>Bleu</td></tr></table><p class="sub">Expert allume les trois et fixe leur ordre par les chiffres du numero, du plus petit au plus grand, puis demande un quatrieme appui: le bouton que nomme le premier chiffre, en comptant bleu, rouge, jaune, noir a partir de zero.</p>`,
 `<h2 class="t">Les interrupteurs</h2>${leversSvg}<p><span class="dc">C</span>ommencez tous en bas. Levez-en un: s'il tient en silence c'est une ancre. Si la bombe bourdonne, ce n'etait pas une ancre, rabaissez-le et essayez-en un autre. La chasse est libre; rien n'est perdu avant que toutes les ancres soient levees.</p><p>Les ancres trouvees, levez le reste dans l'ordre. Lisez le dernier chiffre du numero: impair, chaque pas va d'un interrupteur vers la droite; pair, d'un vers la gauche, en faisant le tour. Un interrupteur leve hors de son tour est une faute.</p><table class="tbl"><tr><th>Dernier chiffre</th><th>Chaque pas</th></tr><tr><td>Impair</td><td>un vers la droite</td></tr><tr><td>Pair</td><td>un vers la gauche</td></tr></table><p class="sub">De Facile a Difficile, une seule ancre; Expert en cache quatre, toutes a trouver avant de lever le reste.</p>`,
 `<h2 class="t">Les cables</h2>${wiresSvg}<p><span class="dc">C</span>inq cables pendent en haut: vert, jaune, rouge, bleu, noir. Chaque chiffre du numero en nomme un, compte depuis le premier cable, en repartant du premier apres le cinquieme. Coupez le cable que chaque chiffre nomme; si deux chiffres tombent sur le meme, on ne le coupe qu'une fois. Un mauvais cable est une faute.</p><table class="tbl"><tr><th>Un chiffre</th><th>Son cable</th></tr><tr><td>1 ou 6</td><td>1er, vert</td></tr><tr><td>2 ou 7</td><td>2e, jaune</td></tr><tr><td>3 ou 8</td><td>3e, rouge</td></tr><tr><td>4 ou 9</td><td>4e, bleu</td></tr><tr><td>5 ou 0</td><td>5e, noir</td></tr></table><p class="sub">Le premier chiffre en Facile, les deux premiers en Moyen, les trois en Difficile, et en Expert les trois et leur somme.</p>`,
-`<h2 class="t">Un exemple: les cadrans</h2>${dialsSvg}<p><span class="dc">S</span>upposez que la premiere lumiere clignote vite. Vous dites: "tourne le premier cadran lentement." Votre ami le fait, et a un certain point le clignotement passe a un rythme lent. "Arrete-toi la." Puis le second cadran: "tourne le suivant de la meme facon." Il se fixe, et la lumiere tient. Une lumiere de faite. Passez a la suivante, et ne touchez jamais un cadran dont ce n'est pas encore le tour.</p><p class="sub">Si une lumiere ne se fixe pas, le cadran a depasse son point; ramenez-le doucement dans l'autre sens.</p>`,
-`<h2 class="t">Un exemple: les boutons</h2>${keypadSvg}<p><span class="dc">P</span>renez un numero dont les chiffres sont quatre, un et six. Leur somme est onze, impaire, vous lisez donc la colonne impaire. La premiere lumiere allumee clignote lentement, ce qui du cote impair appelle le Rouge. La seconde est fixe, soit le Bleu du cote impair. Vous pressez donc Rouge, puis Bleu, dans l'ordre des lumieres. Si la somme avait ete paire, ces memes lumieres auraient demande Bleu, puis Jaune.</p>`,
-`<h2 class="t">Un exemple: les interrupteurs</h2>${bitSvg}<p><span class="dc">L</span>evez les interrupteurs un a un jusqu'a ce que l'un tienne en silence: c'est votre ancre. Disons que le numero finit par sept, impair, chaque pas va donc d'un vers la droite. Depuis l'ancre vous levez l'interrupteur a sa droite, puis le suivant, en repartant du debut apres la fin, jusqu'a ce que tous soient leves. Un interrupteur leve hors de son tour est une faute, allez lentement et comptez a voix haute.</p>`,
-`<h2 class="t">Un exemple: les cables</h2>${wiresSvg}<p><span class="dc">D</span>isons que les chiffres du numero sont deux, deux et neuf. Les deux premiers nomment tous deux le second cable, le jaune, mais un cable ne se coupe qu'une fois, le jaune ne tombe donc qu'une seule fois. Le neuf nomme le quatrieme cable, le bleu. Deux coupures en tout, jaune et bleu, et le reste laisse pendant.</p>`,
 `<h2 class="t">Des fautes et de l'horloge</h2><p><span class="dc">U</span>ne erreur, ou qu'elle soit, est une faute: les lumieres clignotent, la boite gronde, et une vie s'en va. L'ecran montre les vies qui restent. Depensez-les comme des pieces, car lorsque la derniere part, la bombe saute.</p><p>L'horloge ne s'arrete jamais. A mesure qu'elle baisse la boite se met a biper, d'autant plus vite que la fin approche, jusqu'aux dix dernieres secondes qui filent a trois bips par seconde. Laissez-la atteindre zero et tout est perdu, comme a une derniere faute.</p>`,
 `<h2 class="t">Gardez une voix posee</h2>${safe2}<p><span class="dc">U</span>ne voix qui monte n'a jamais coupe le bon cable. Votre ami ne voit pas votre visage, il entend vos mots: faites-les rares et clairs. Nommez la couleur, nommez le chiffre, et respirez.</p>`,
 `<h2 class="t">Ne coupez jamais avec les dents</h2>${safe3}<p><span class="dc">L</span>es dents sont pour les sandwichs. Un cable tranche d'un coup de dent est tire au hasard, et le hasard est la seule chose que ce livre existe pour empecher.</p>`,
@@ -211,6 +279,19 @@ facePage("fr", {cables:5, dials:6, switches:6}),
 `<h2 class="t">Notes de terrain</h2>${safe3}<p><span class="dc">U</span>ne Operatrice jure avoir desamorce une boite a trois secondes de la fin en nommant les couleurs en chanson. Nous ne pouvons recommander la methode, mais nous ne pouvons discuter le resultat. Trouvez ce qui garde votre voix posee, et continuez.</p>`,
 `<h2 class="t">Un petit glossaire</h2><table class="tbl"><tr><th>Mot</th><th>Ce qu'il veut dire</th></tr><tr><td>Numero</td><td>les trois lettres et trois chiffres a l'ecran</td></tr><tr><td>Epreuve</td><td>la difficulte choisie par la bombe</td></tr><tr><td>Ancre</td><td>un interrupteur qui tient en silence</td></tr><tr><td>Faute</td><td>un mauvais geste, une vie depensee</td></tr><tr><td>Desamorcee</td><td>toutes les epreuves faites avant l'horloge</td></tr></table>`,
 `<h2 class="t">Un mot sur la victoire</h2>${safe8}<p><span class="dc">Q</span>uand tombe la derniere epreuve les lumieres tiennent fixes, la boite chante, et l'ecran montre le temps qu'il vous restait. Notez-le, et tachez de faire mieux. Puis la bombe se racle la gorge et s'arme a nouveau, car le travail d'un Operateur n'est jamais tout a fait fini.</p>`,
+`<h2 class="t">De la patience</h2><p><span class="dc">L</span>a boite recompense le lent plus souvent que le vif. Un cadran tourne d'un cheveu a la fois trouve son point; un cadran lance dans la panique file droit au-dela. Il reste presque toujours plus de temps que les bips ne le laissent croire.</p>`,
+`<h2 class="t">Le tic-tac</h2>${bombSvg}<p><span class="dc">L</span>e bip n'est pas une menace mais un metronome. Qu'il regle votre cadence, non votre panique. Comptez les silences entre les bips et vous saurez toujours, sans regarder, ce qu'il reste a peu pres de l'horloge.</p>`,
+`<h2 class="t">Du doute</h2>${safe1}<p><span class="dc">Q</span>uand deux lectures du numero se contredisent, relisez une troisieme fois avant de couper. Un instant a verifier n'a jamais perdu une boite; une supposition hative en a perdu beaucoup.</p>`,
+`<h2 class="t">Lire les chiffres a voix haute</h2>${safe7}<p><span class="dc">D</span>ites chaque chiffre du numero un a un, et simplement: "quatre, sept, deux," jamais "quatre cent soixante-douze." Les regles lisent les chiffres un par un, et vous aussi, de peur qu'un total bien range ne cache les chiffres qui comptent.</p>`,
+`<h2 class="t">L'Operateur daltonien</h2>${keypadSvg}<p><span class="dc">T</span>out Operateur ne voit pas la couleur de la meme facon. Dans le doute, nommez aussi les boutons par leur place: bleu a gauche, rouge a cote, jaune sur la face, noir a l'oppose. Une position ne ment jamais, meme quand la lumiere ment.</p>`,
+`<h2 class="t">La posture de l'Operateur</h2>${safe5}<p><span class="dc">T</span>enez-vous droit face a votre ami, le livre a plat, tous deux immobiles. Un Operateur voute marmonne, et c'est ainsi qu'on coupe le mauvais cable. Tenez-vous comme si la boite etait une lettre lue a voix haute a un enfant.</p>`,
+`<h2 class="t">De l'eclairage</h2><p><span class="dc">L</span>isez a la bonne lumiere. Un numero mal lu dans la penombre est un numero faux des le depart, et chaque regle qui suit portera l'erreur. Si la piece est sombre, deplacez-vous; la bombe attendra tout aussi longtemps.</p>`,
+`<h2 class="t">Le silence d'apres</h2>${safe8}<p><span class="dc">Q</span>uand la derniere lumiere tient et que les bips cessent, il y a un silence comme nul autre. Savourez-le. Puis notez votre temps, passez la boite, et laissez le prochain Operateur le ressentir aussi.</p>`,
+`<h2 class="t">Une benediction pour la boite</h2><p class="verse">Que vos cadrans soient doux,<br>vos interrupteurs fideles,<br>vos cables peu nombreux,<br>et vos boutons moins encore.<br>Et que l'horloge, une fois,<br>aille lentement pour vous.</p>`,
+`<h2 class="t">Avis de conformite</h2><p class="mono">§ 7.3 ◊ REF BX-440-Ω ‡ classe II ‡</p><p><span class="dc">C</span>et appareil est conforme a la Directive № 88/§/CEE sur la Libre Circulation des Biens qui Font Tic-Tac, Annexe ✦, sauf la ou il ne l'est pas. L'Operateur declare avoir lu l'Annexe ✦, laquelle n'existe pas. La non-conformite n'annule rien, car il n'y avait rien a annuler.</p><p class="sub">Conservez cette page. Ne conservez pas cette page.</p>`,
+`<h2 class="t">Pictogrammes de danger</h2><table class="tbl"><tr><th>Symbole</th><th>Sens</th></tr><tr><td class="mono">⚠</td><td>malaise general</td></tr><tr><td class="mono">★</td><td>enthousiasme soudain</td></tr><tr><td class="mono">◆</td><td>ne pas retourner l'Operateur</td></tr><tr><td class="mono">✦</td><td>contient au plus une bombe</td></tr><tr><td class="mono">▲</td><td>reserve a l'effroi futur</td></tr></table><p class="sub">Les pictogrammes sont indicatifs et, comme la plupart des conseils, ignores.</p>`,
+`<h2 class="t">Codes de diagnostic</h2><p><span class="dc">S</span>i l'ecran affiche un code, consultez la table. Sinon, consultez-la quand meme.</p><table class="tbl"><tr><th>Code</th><th>Sens</th></tr><tr><td class="mono">E-§§</td><td>la boite reflechit</td></tr><tr><td class="mono">0x0B</td><td>la boite a change d'avis</td></tr><tr><td class="mono">†404</td><td>numero introuvable; cherchez mieux</td></tr><tr><td class="mono">Ω-1</td><td>tout va bien, sans doute</td></tr></table>`,
+`<h2 class="t">Conditions d'utilisation</h2><p><span class="dc">E</span>n tenant ce livre, l'Operateur accepte ce qui suit: que la boite est une boite‡; que le temps passe†; qu'aucun remboursement ne sera emis en cas de detonation¶. Le fabricant decline toute responsabilite quant aux issues, aux revenus, ou au temps qu'il fait.</p><p class="sub">‡ ou un fac-simile raisonnable. † reference requise. ¶ voir § 7.3, qui n'existe pas.</p>`,
 `<h2 class="t">La derniere page</h2><p><span class="dc">I</span>l n'y a rien d'utile sur la derniere page, et tout le monde la regarde en premier. Revenez, Operateur; votre ami attend, et l'epreuve que vous cherchez est quelque part au milieu, la ou les choses utiles se cachent toujours.</p><p class="sub">Fermez le livre doucement. Recommencez, lentement.</p>`
 ]
 };
@@ -292,11 +373,10 @@ pageEl.addEventListener("touchend", (e) => {
 function adaptPages(cfg) {
     // titles of the cable chapter, removed on a box with no cables
     const CABLE_TITLE = ['<h2 class="t">The Cables', '<h2 class="t">Les cables',
-        '<h2 class="t">A Worked Example: The Cables', '<h2 class="t">Un exemple: les cables',
         '<h2 class="t">Never Cut With Your Teeth', '<h2 class="t">Ne coupez jamais avec les dents',
         '<h2 class="t">The Myth of the Lucky Cable', '<h2 class="t">Le mythe du cable chanceux'];
-    const faceEN = " The cables hang along the very top edge.";
-    const faceFR = " Les cables pendent le long du bord superieur.";
+    const faceEN = " The cables plug into the back face.";
+    const faceFR = " Les cables se branchent sur la face arriere.";
     for (const lang of ["en", "fr"]) {
         let pages = PAGES[lang];
         if (cfg.cables === 0) {
@@ -318,6 +398,14 @@ function adaptPages(cfg) {
 // which box: v1 has cables + 6 of each, v2 has none + 5 of each
 const VERSIONS = { v1: { switches: 6, pots: 6, cables: 5 },
                    v2: { switches: 5, pots: 5, cables: 0 } };
+const PAGE_ORDER = {"en": ["__cover__", "Before you begin", "A Short History of the Boombox", "The Face of the Bomb", "The Operator's Oath", "On Breathing", "The Dials", "The Language of the Bomb", "On Trust Between Friends", "Notice of Compliance", "Hold the Box Still", "The Serial", "Field Notes", "The Buttons", "On Patience", "The Myth of the Lucky Cable", "Hazard Pictograms", "The Operator's Kit", "On Keeping a Level Voice", "The Switches", "The Ticking", "On Doubt", "The Four Trials", "Never Cut With Your Teeth", "Diagnostic Codes", "On Reading Numbers Aloud", "Keeping a Logbook", "The Cables", "Do Not Lick the Bomb", "The Colour-Blind Operator", "Conditions of Use", "When Two Speak at Once", "On Strikes and the Clock", "The Operator's Posture", "On the Serial's Letters", "Stay Awake", "The Second Opinion", "On Lighting", "A Small Glossary", "On Losing Well", "The Quiet After", "A Blessing for the Box", "A Word on Winning", "The Last Page"], "fr": ["__cover__", "Avant de commencer", "Une breve histoire de la Boombox", "Le visage de la bombe", "Le serment de l'Operateur", "De la respiration", "Les cadrans", "La langue de la bombe", "De la confiance entre amis", "Avis de conformite", "Tenez la boite immobile", "Le numero", "Notes de terrain", "Les boutons", "De la patience", "Le mythe du cable chanceux", "Pictogrammes de danger", "Le kit de l'Operateur", "Gardez une voix posee", "Les interrupteurs", "Le tic-tac", "Du doute", "Les quatre epreuves", "Ne coupez jamais avec les dents", "Codes de diagnostic", "Lire les chiffres a voix haute", "Tenez un journal", "Les cables", "Ne lechez pas la bombe", "L'Operateur daltonien", "Conditions d'utilisation", "Quand deux parlent a la fois", "Des fautes et de l'horloge", "La posture de l'Operateur", "Des lettres du numero", "Restez eveille", "Le second avis", "De l'eclairage", "Un petit glossaire", "De l'art de bien perdre", "Le silence d'apres", "Une benediction pour la boite", "Un mot sur la victoire", "La derniere page"]};
+(function reorderPages(){
+  const key = p => p.includes('class="cover"') ? "__cover__" : ((p.match(/<h2[^>]*>([\s\S]*?)<\/h2>/)||[,""])[1]);
+  for (const lang of ["en","fr"]){
+    const by = {}; PAGES[lang].forEach(p => { by[key(p)] = p; });
+    PAGES[lang] = PAGE_ORDER[lang].map(t => by[t]).filter(Boolean);
+  }
+})();
 const PRISTINE = { en: PAGES.en.slice(), fr: PAGES.fr.slice() };   // untouched masters
 let boxVersion = "v1";
 
