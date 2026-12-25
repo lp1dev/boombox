@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boombox updater</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="firmware.js"></script>
+<style>
+:root{--bg:#f4f5f7;--card:#ffffff;--ink:#1f2430;--soft:#6b7280;--line:#e5e7eb;--accent:#ff5a2b;--accent-ink:#ffffff;--ok:#1a8a5a;--okbg:#e7f6ee;--bad:#c2341d;--badbg:#fbeae7;}
+@media (prefers-color-scheme:dark){:root{--bg:#15171c;--card:#1d2027;--ink:#eceef2;--soft:#9aa1ad;--line:#2c313a;--accent:#ff7a52;--accent-ink:#15171c;--ok:#5fd39a;--okbg:#14301f;--bad:#f0907c;--badbg:#331712;}}
+*{box-sizing:border-box;}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;padding:20px;line-height:1.55;}
+.card{width:min(100%,520px);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 26px 22px;box-shadow:0 12px 40px rgba(0,0,0,.08);}
+h1{font-size:24px;margin:0 0 2px;}
+.tag{display:inline-block;font-size:12px;color:var(--soft);margin-bottom:18px;}
+.ver{float:right;font-size:12px;color:var(--soft);border:1px solid var(--line);border-radius:999px;padding:3px 10px;}
+ol{margin:0 0 20px;padding-left:0;list-style:none;counter-reset:s;}
+ol li{counter-increment:s;position:relative;padding:10px 0 10px 42px;border-top:1px solid var(--line);}
+ol li:first-child{border-top:none;}
+ol li::before{content:counter(s);position:absolute;left:0;top:9px;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;}
+.hint{font-size:13px;color:var(--soft);margin-top:2px;}
+button.go{width:100%;font:inherit;font-size:17px;font-weight:600;padding:16px;border:none;border-radius:12px;background:var(--accent);color:var(--accent-ink);cursor:pointer;}
+button.go:disabled{opacity:.55;cursor:default;}
+.status{margin-top:18px;min-height:24px;font-size:15px;}
+.bar{height:10px;background:var(--line);border-radius:999px;overflow:hidden;margin-top:12px;display:none;}
+.bar > span{display:block;height:100%;width:0;background:var(--accent);transition:width .25s ease;}
+.msg{margin-top:16px;padding:14px 16px;border-radius:12px;font-size:14px;display:none;}
+.msg.ok{display:block;background:var(--okbg);color:var(--ok);}
+.msg.bad{display:block;background:var(--badbg);color:var(--bad);}
+details{margin-top:18px;font-size:14px;color:var(--soft);}
+summary{cursor:pointer;}
+details p{margin:10px 0 0;}
+.banner{display:none;background:var(--badbg);color:var(--bad);border-radius:12px;padding:14px 16px;font-size:14px;margin-bottom:18px;}
+</style>
+</head>
+<body>
+<div class="card">
+  <span class="ver" id="ver"></span>
+  <a href="index.html" style="font-size:12.5px;color:var(--soft);text-decoration:none">&larr; Boombox</a>
+  <h1 style="margin-top:6px">Boombox updater</h1>
+  <div class="tag">Keeps your Boombox running the latest version.</div>
+
+  <div class="banner" id="banner">This updater needs Google Chrome, Microsoft Edge, or Opera on a computer or Android phone. Safari and Firefox can't connect to the Boombox. Please open this page in one of those.</div>
+
+  <ol>
+    <li>Plug the Boombox into this device with a USB-C cable.<div class="hint">Use the single port on the box.</div></li>
+    <li>Turn it on and set it to Game mode.<div class="hint">Not Music mode, the box has to be in Game mode to be updated.</div></li>
+    <li>Press the button below and pick "Boombox" from the little list that appears.</li>
+  </ol>
+
+  <button class="go" id="go">Update my Boombox</button>
+  <div class="status" id="status"></div>
+  <div class="bar" id="bar"><span id="fill"></span></div>
+  <div class="msg" id="msg"></div>
+
+  <details>
+    <summary>It's not working</summary>
+    <p>Make sure the box is turned on and set to Game mode, then unplug and replug the cable and try again.</p>
+    <p>Some USB-C cables only carry power, not data. If nothing shows up in the list, try a different cable.</p>
+    <p>If it still won't connect, close every other program that might be using the box (music apps, other tabs) and reload this page.</p>
+  </details>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fw = window.BOOMBOX_FIRMWARE;
+if (fw && fw.version) $('ver').textContent = 'v' + fw.version;
+if (!('serial' in navigator)) { $('banner').style.display = 'block'; $('go').disabled = true; }
+
+let port, reader, writer, rxbuf = '';
+const dec = new TextDecoder();
+const enc = new TextEncoder();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function setStatus(t){ $('status').textContent = t; }
+function showMsg(kind, t){ const m = $('msg'); m.className = 'msg ' + kind; m.textContent = t; }
+function hideMsg(){ $('msg').className = 'msg'; }
+function progress(p){ $('bar').style.display = 'block'; $('fill').style.width = Math.round(p*100) + '%'; }
+
+async function readUntil(token, timeout){
+  const start = Date.now();
+  while (!rxbuf.includes(token)){
+    if (Date.now() - start > timeout) throw new Error('timeout');
+    const { value, done } = await reader.read();
+    if (done) throw new Error('closed');
+    if (value) rxbuf += dec.decode(value);
+  }
+  const idx = rxbuf.indexOf(token) + token.length;
+  const out = rxbuf.slice(0, idx);
+  rxbuf = rxbuf.slice(idx);
+  return out;
+}
+async function send(s){ await writer.write(enc.encode(s)); }
+
+async function enterRaw(){
+  rxbuf = '';
+  await send('\r\x03\x03');
+  await sleep(120);
+  rxbuf = '';
+  await send('\x01');
+  await readUntil('raw REPL; CTRL-B to exit\r\n>', 4000);
+}
+async function exec(code){
+  rxbuf = '';
+  await send(code);
+  await send('\x04');
+  const res = await readUntil('\x04>', 15000);
+  const after = res.slice(res.indexOf('OK') + 2);
+  const err = (after.split('\x04')[1] || '').trim();
+  if (err) throw new Error(err);
+}
+function toB64(bytes){
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+async function writeFile(name, content){
+  const b64 = toB64(enc.encode(content));
+  await exec("f=open(" + JSON.stringify(name) + ",'wb');f.close()");
+  const chunk = 1024;
+  for (let i = 0; i < b64.length; i += chunk){
+    const part = b64.slice(i, i + chunk);
+    await exec("import ubinascii\nf=open(" + JSON.stringify(name) + ",'ab')\nf.write(ubinascii.a2b_base64(" + JSON.stringify(part) + "))\nf.close()");
+  }
+}
+
+async function run(){
+  hideMsg();
+  if (!fw || !fw.files || !Object.keys(fw.files).length){
+    showMsg('bad', "No firmware is bundled with this page yet. Nothing to install.");
+    return;
+  }
+  $('go').disabled = true;
+  try {
+    setStatus('Waiting for you to choose the Boombox...');
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    reader = port.readable.getReader();
+    writer = port.writable.getWriter();
+
+    setStatus('Connecting to the Boombox...');
+    await enterRaw();
+
+    const names = Object.keys(fw.files);
+    for (let i = 0; i < names.length; i++){
+      setStatus('Sending update (' + (i+1) + ' of ' + names.length + ')...');
+      progress(i / names.length);
+      await writeFile(names[i], fw.files[names[i]]);
+      progress((i+1) / names.length);
+    }
+
+    setStatus('Restarting the Boombox...');
+    await send('\x02');
+    await send('\r\x04');
+    await sleep(200);
+
+    setStatus('');
+    progress(1);
+    showMsg('ok', "Done. Your Boombox is updated" + (fw.version ? " to v" + fw.version : "") + " and restarting. You can unplug it.");
+  } catch (e){
+    setStatus('');
+    if (String(e.message).includes('No port selected') || e.name === 'NotFoundError'){
+      showMsg('bad', "No Boombox was chosen. Press the button again and pick it from the list.");
+    } else if (String(e.message).includes('timeout')){
+      showMsg('bad', "Couldn't talk to the Boombox. Check it's on and set to Game mode, then unplug, replug, and try again.");
+    } else {
+      showMsg('bad', "Something went wrong. Unplug the cable, replug it, and try again.");
+    }
+  } finally {
+    try { if (reader){ await reader.cancel(); reader.releaseLock(); } } catch(_){}
+    try { if (writer){ writer.releaseLock(); } } catch(_){}
+    try { if (port){ await port.close(); } } catch(_){}
+    reader = writer = port = null; rxbuf = '';
+    $('go').disabled = false;
+  }
+}
+$('go').addEventListener('click', run);
+</script>
+</body>
+</html>
