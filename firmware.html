@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <title>Boombox updater</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="firmware.js"></script>
 <style>
 :root{--bg:#f4f5f7;--card:#ffffff;--ink:#1f2430;--soft:#6b7280;--line:#e5e7eb;--accent:#ff5a2b;--accent-ink:#ffffff;--ok:#1a8a5a;--okbg:#e7f6ee;--bad:#c2341d;--badbg:#fbeae7;}
 @media (prefers-color-scheme:dark){:root{--bg:#15171c;--card:#1d2027;--ink:#eceef2;--soft:#9aa1ad;--line:#2c313a;--accent:#ff7a52;--accent-ink:#15171c;--ok:#5fd39a;--okbg:#14301f;--bad:#f0907c;--badbg:#331712;}}
@@ -31,6 +30,10 @@ details{margin-top:18px;font-size:14px;color:var(--soft);}
 summary{cursor:pointer;}
 details p{margin:10px 0 0;}
 .banner{display:none;background:var(--badbg);color:var(--bad);border-radius:12px;padding:14px 16px;font-size:14px;margin-bottom:18px;}
+.log{display:none;margin-top:16px;max-height:280px;overflow:auto;background:#0c0e12;color:#d7dbe2;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;}
+.log > div{padding:1px 0;}
+.log .ok{color:#5fd39a;} .log .bad{color:#ff8a72;} .log .warn{color:#ffce73;} .log .dev{color:#8ab4ff;}
+.loghead{display:none;margin-top:16px;font-size:12px;color:var(--soft);letter-spacing:.04em;text-transform:uppercase;}
 </style>
 </head>
 <body>
@@ -48,10 +51,15 @@ details p{margin:10px 0 0;}
     <li>Press the button below and pick "Boombox" from the little list that appears.</li>
   </ol>
 
+  <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft);margin:0 0 12px;">
+    <input type="checkbox" id="force"> Force (reinstall the same version or allow a downgrade)
+  </label>
   <button class="go" id="go">Update my Boombox</button>
   <div class="status" id="status"></div>
   <div class="bar" id="bar"><span id="fill"></span></div>
   <div class="msg" id="msg"></div>
+  <div class="loghead" id="loghead">Device log</div>
+  <div class="log" id="log"></div>
 
   <details>
     <summary>It's not working</summary>
@@ -63,9 +71,17 @@ details p{margin:10px 0 0;}
 
 <script>
 const $ = id => document.getElementById(id);
-const fw = window.BOOMBOX_FIRMWARE;
-if (fw && fw.version) $('ver').textContent = 'v' + fw.version;
+const MANIFEST_URL = 'firmware/manifest.json';
+const VERSION_FILE = 'fw_version.txt';     // stored on the box: {"build":N,"version":"x"}
+let manifest = null;
+
 if (!('serial' in navigator)) { $('banner').style.display = 'block'; $('go').disabled = true; }
+
+// load the manifest so we can show the version and know what to install
+fetch(MANIFEST_URL, { cache: 'no-store' })
+  .then(r => r.ok ? r.json() : Promise.reject())
+  .then(m => { manifest = m; $('ver').textContent = 'v' + m.version + ' (build ' + m.build + ')'; })
+  .catch(() => { $('ver').textContent = 'no firmware found'; });
 
 let port, reader, writer, rxbuf = '';
 const dec = new TextDecoder();
@@ -77,12 +93,19 @@ function showMsg(kind, t){ const m = $('msg'); m.className = 'msg ' + kind; m.te
 function hideMsg(){ $('msg').className = 'msg'; }
 function progress(p){ $('bar').style.display = 'block'; $('fill').style.width = Math.round(p*100) + '%'; }
 
+// ---- live log: show exactly what we send and what the box says back ----
+function stamp(){ const d=new Date(); return d.toLocaleTimeString([], {hour12:false}) + '.' + String(d.getMilliseconds()).padStart(3,'0'); }
+function log(line, cls){ const p=$('log'); p.style.display='block'; $('loghead').style.display='block';
+  const row=document.createElement('div'); if(cls) row.className=cls;
+  row.textContent = stamp() + '  ' + line; p.appendChild(row); p.scrollTop = p.scrollHeight; }
+function printable(s){ return String(s).replace(/\x01/g,'<CTRL-A>').replace(/\x02/g,'<CTRL-B>').replace(/\x03/g,'<CTRL-C>').replace(/\x04/g,'<EOT>').replace(/\r/g,'\\r').replace(/\n/g,'\\n'); }
+
 async function readUntil(token, timeout){
   const start = Date.now();
   while (!rxbuf.includes(token)){
-    if (Date.now() - start > timeout) throw new Error('timeout');
+    if (Date.now() - start > timeout) throw new Error('timeout waiting for "'+printable(token)+'"; last bytes from box: "'+printable(rxbuf.slice(-200))+'"');
     const { value, done } = await reader.read();
-    if (done) throw new Error('closed');
+    if (done) throw new Error('serial closed by the box');
     if (value) rxbuf += dec.decode(value);
   }
   const idx = rxbuf.indexOf(token) + token.length;
@@ -98,73 +121,167 @@ async function enterRaw(){
   await sleep(120);
   rxbuf = '';
   await send('\x01');
-  await readUntil('raw REPL; CTRL-B to exit\r\n>', 4000);
+  const banner = await readUntil('raw REPL; CTRL-B to exit\r\n>', 4000);
+  log('raw REPL entered (box answered the CTRL-A handshake)', 'dev');
 }
-async function exec(code){
+// run code on the box; surface stdout AND any traceback, never hide it
+async function rawExec(code){
   rxbuf = '';
   await send(code);
   await send('\x04');
   const res = await readUntil('\x04>', 15000);
-  const after = res.slice(res.indexOf('OK') + 2);
-  const err = (after.split('\x04')[1] || '').trim();
+  const ok = res.indexOf('OK');
+  const after = ok >= 0 ? res.slice(ok+2) : res;
+  const parts = after.split('\x04');
+  const out = (parts[0]||'');
+  const err = (parts[1]||'').trim();
+  if (ok < 0) log('device did not acknowledge with OK. raw reply: "'+printable(res.slice(-200))+'"', 'warn');
+  return { out, err };
+}
+async function exec(code){
+  const { err } = await rawExec(code);
   if (err) throw new Error(err);
+}
+async function execRead(code){
+  const { out, err } = await rawExec(code);
+  if (err) throw new Error(err);
+  return out;
+}
+async function readBoxVersion(){
+  const out = await execRead(
+    "try:\n print(open(" + JSON.stringify(VERSION_FILE) + ").read())\nexcept Exception:\n print('')\n");
+  const t = out.trim();
+  if (!t) return { build: 0, version: 'none' };
+  try { const v = JSON.parse(t); return { build: +v.build || 0, version: v.version || '?' }; }
+  catch(_) { return { build: 0, version: 'unknown' }; }
+}
+async function writeBoxVersion(build, version){
+  const payload = JSON.stringify({ build: build, version: version });
+  await exec("f=open(" + JSON.stringify(VERSION_FILE) + ",'w');f.write(" + JSON.stringify(payload) + ");f.close()");
 }
 function toB64(bytes){
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
+// rolling 32-bit checksum, computed the same way here and on the box
+function checksum(bytes){ let h = 0; for (let i = 0; i < bytes.length; i++) h = ((h * 31) + bytes[i]) >>> 0; return h; }
 async function writeFile(name, content){
-  const b64 = toB64(enc.encode(content));
+  const bytes = enc.encode(content);
+  const b64 = toB64(bytes);
   await exec("f=open(" + JSON.stringify(name) + ",'wb');f.close()");
   const chunk = 1024;
   for (let i = 0; i < b64.length; i += chunk){
     const part = b64.slice(i, i + chunk);
     await exec("import ubinascii\nf=open(" + JSON.stringify(name) + ",'ab')\nf.write(ubinascii.a2b_base64(" + JSON.stringify(part) + "))\nf.close()");
   }
+  return { size: bytes.length, hash: checksum(bytes) };
+}
+// read the file BACK off the box and confirm the bytes really landed
+async function verifyFile(name, expect){
+  const code =
+    "import os\nfn=" + JSON.stringify(name) + "\n" +
+    "try:\n" +
+    " s=os.stat(fn)[6]\n h=0\n f=open(fn,'rb')\n" +
+    " while True:\n  b=f.read(256)\n  if not b:break\n  for x in b:h=(h*31+x)&0xffffffff\n f.close()\n" +
+    " print('V',s,h)\n" +
+    "except Exception as e:\n print('MISSING',repr(e))\n";
+  const out = (await execRead(code)).trim();
+  if (out.indexOf('MISSING') === 0) return { ok:false, reason:'not found on the box after writing ('+out.slice(8)+')' };
+  const m = out.match(/V\s+(\d+)\s+(\d+)/);
+  if (!m) return { ok:false, reason:'could not read it back: "'+printable(out)+'"' };
+  const size = +m[1], hash = +m[2];
+  if (size !== expect.size) return { ok:false, reason:'box has '+size+' bytes, expected '+expect.size+' (write was truncated or did not land)' };
+  if (hash !== expect.hash) return { ok:false, reason:size+' bytes but checksum differs (box '+hash+' vs '+expect.hash+'); contents are wrong' };
+  return { ok:true, size:size };
 }
 
 async function run(){
   hideMsg();
-  if (!fw || !fw.files || !Object.keys(fw.files).length){
-    showMsg('bad', "No firmware is bundled with this page yet. Nothing to install.");
+  $('log').innerHTML = ''; $('log').style.display='none'; $('loghead').style.display='none';
+  if (!manifest || !manifest.files || !manifest.files.length){
+    showMsg('bad', "Couldn't load the firmware list. If you opened this page from a file, serve it over http instead (the files won't load from file://).");
     return;
   }
   $('go').disabled = true;
   try {
+    setStatus('Downloading firmware ' + manifest.version + '...');
+    log('Downloading firmware v'+manifest.version+' (build '+manifest.build+'), '+manifest.files.length+' files');
+    const contents = {};
+    for (const name of manifest.files){
+      const r = await fetch('firmware/' + name, { cache: 'no-store' });
+      if (!r.ok) throw new Error('fetch ' + name);
+      contents[name] = await r.text();
+      log('  downloaded '+name+' ('+enc.encode(contents[name]).length+' bytes)');
+    }
+
     setStatus('Waiting for you to choose the Boombox...');
     port = await navigator.serial.requestPort();
     await port.open({ baudRate: 115200 });
     reader = port.readable.getReader();
     writer = port.writable.getWriter();
+    log('Serial port open at 115200 baud');
 
     setStatus('Connecting to the Boombox...');
     await enterRaw();
 
-    const names = Object.keys(fw.files);
+    const box = await readBoxVersion();
+    log('Box reports build '+box.build+' (v'+box.version+')');
+    const force = $('force').checked;
+    if (box.build === manifest.build && !force){
+      showMsg('bad', "The box already has build " + box.build + " (v" + box.version + "). Tick Force to reinstall it.");
+      log('Already build '+box.build+' and Force is off, so nothing was written.', 'warn');
+      return;
+    }
+    if (manifest.build < box.build && !force){
+      showMsg('bad', "This page is build " + manifest.build + " but the box has a newer build " + box.build +
+                     " (v" + box.version + "). Tick Force to downgrade on purpose.");
+      log('Box build '+box.build+' is newer than this page ('+manifest.build+') and Force is off, so nothing was written.', 'warn');
+      return;
+    }
+
+    const names = manifest.files;
+    const failures = [];
     for (let i = 0; i < names.length; i++){
-      setStatus('Sending update (' + (i+1) + ' of ' + names.length + ')...');
+      const nm = names[i];
+      setStatus('Installing (' + (i+1) + ' of ' + names.length + '): ' + nm);
       progress(i / names.length);
-      await writeFile(names[i], fw.files[names[i]]);
+      log('Writing '+nm+' ...');
+      const expect = await writeFile(nm, contents[nm]);
+      const v = await verifyFile(nm, expect);
+      if (v.ok){ log('  verified '+nm+' ('+v.size+' bytes, checksum matches)', 'ok'); }
+      else { log('  FAILED '+nm+' - '+v.reason, 'bad'); failures.push(nm+': '+v.reason); }
       progress((i+1) / names.length);
     }
+
+    if (failures.length){
+      showMsg('bad', failures.length+' of '+names.length+" file(s) did NOT verify on the box, so the version marker was left unchanged. Each failure is in the log below.");
+      log('Stopped: '+failures.length+' file(s) failed verification. Version marker NOT written.', 'bad');
+      return;
+    }
+
+    await writeBoxVersion(manifest.build, manifest.version);
+    log('All '+names.length+' files verified. Wrote version marker build '+manifest.build+' (v'+manifest.version+').', 'ok');
 
     setStatus('Restarting the Boombox...');
     await send('\x02');
     await send('\r\x04');
     await sleep(200);
+    log('Sent soft reboot.', 'dev');
 
     setStatus('');
     progress(1);
-    showMsg('ok', "Done. Your Boombox is updated" + (fw.version ? " to v" + fw.version : "") + " and restarting. You can unplug it.");
+    showMsg('ok', "Done, and verified: every file was read back off the box and matched. It's on v" + manifest.version + " (build " + manifest.build + ") and restarting.");
   } catch (e){
     setStatus('');
-    if (String(e.message).includes('No port selected') || e.name === 'NotFoundError'){
+    const raw = String(e && e.message ? e.message : e);
+    log('ERROR: '+raw, 'bad');
+    if (raw.indexOf('fetch ') === 0){
+      showMsg('bad', "Couldn't download the firmware files. Serve this page and the firmware/ folder together over http. ("+raw+")");
+    } else if (raw.includes('No port selected') || (e && e.name === 'NotFoundError')){
       showMsg('bad', "No Boombox was chosen. Press the button again and pick it from the list.");
-    } else if (String(e.message).includes('timeout')){
-      showMsg('bad', "Couldn't talk to the Boombox. Check it's on and set to Game mode, then unplug, replug, and try again.");
     } else {
-      showMsg('bad', "Something went wrong. Unplug the cable, replug it, and try again.");
+      showMsg('bad', "It stopped with an error. The full text is in the log below: "+raw);
     }
   } finally {
     try { if (reader){ await reader.cancel(); reader.releaseLock(); } } catch(_){}
